@@ -1,0 +1,128 @@
+# ==============================================================================
+# SLEEPWATCH AI — Git Ignore Policy
+# ==============================================================================
+# Design principle: Track source code, tests, environment manifests, reproducible
+# schema metadata, and clean research documentation/figures while excluding raw
+# video datasets, large/generated model binaries, live webcam session data,
+# pilot participant recordings, credentials, logs, and files containing private
+# local workstation paths.
+
+# ------------------------------------------------------------------------------
+# Virtual environments & packaging
+# ------------------------------------------------------------------------------
+.venv/
+venv/
+env/
+ENV/
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# ------------------------------------------------------------------------------
+# Python bytecode & tool caches
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ------------------------------------------------------------------------------
+# Environment variables, credentials & local security sensitive files
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
+# ------------------------------------------------------------------------------
+# IDE, OS & local runtime logs
+# ------------------------------------------------------------------------------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+extraction_log.txt
+extraction_stderr.log
+*.sqlite
+*.sqlite3
+*.db
+
+# ------------------------------------------------------------------------------
+# Large video archives, webcam captures & raw media
+# ------------------------------------------------------------------------------
+*.mp4
+*.mov
+*.MOV
+*.avi
+*.mkv
+*.webm
+*.zip
+
+# ------------------------------------------------------------------------------
+# Downloaded / generated model binaries & machine-specific ML artifacts
+# ------------------------------------------------------------------------------
+models/*.task
+models/**/*.task
+models/*.joblib
+models/**/*.joblib
+models/*.pkl
+models/**/*.pkl
+models/**/*.onnx
+models/**/*.pt
+models/ml/
+!models/.gitkeep
+
+# ------------------------------------------------------------------------------
+# Raw datasets, local video manifests & extracted dataset derivatives
+# ------------------------------------------------------------------------------
+data/raw/*
+!data/raw/.gitkeep
+data/manifests/*
+!data/manifests/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# ------------------------------------------------------------------------------
+# Private webcam sessions, personal baselines & pilot participant captures
+# ------------------------------------------------------------------------------
+outputs/sessions/
+outputs/calibration/
+outputs/calibration_pilot/
+
+# ------------------------------------------------------------------------------
+# Derived per-window / per-video / per-participant dataset outputs & local-path JSONs
+# (Pure research reports, aggregate methodology metrics & plots stay tracked)
+# ------------------------------------------------------------------------------
+outputs/ml/fold1_cv_evaluation.json
+outputs/ml/fold1_cv_oof_predictions.csv
+outputs/ml/fold1_cv_video_oof_predictions.csv
+outputs/ml/fold1_cv_split_assignments.json
+outputs/ml/phase4_5_v2_1/evaluation.json
+outputs/ml/phase4_5_v2_1/oof_window_predictions.csv
+outputs/ml/phase4_5_v2_1/oof_video_predictions.csv
+outputs/ml/phase4_5_v2_1/fold_assignments.json
+outputs/ml/phase4_5_v2_1/participant_analysis.csv
+outputs/ml/audit/participant_level_performance.csv
+outputs/ml/audit/participant_level_performance.json
+outputs/ml/calibration_audit/uta_rldd_proxy_calibration_participants.csv
+outputs/ml/calibration_audit/uta_rldd_proxy_calibration_sessions.csv
+outputs/ml/feature_engineering_audit/uta_rldd_video_fps_audit.csv
+outputs/ml/phase4_6_generalization_audit/audit_summary_stats.json
+outputs/ml/phase4_6_generalization_audit/participant_feature_analysis.csv
+outputs/ml/phase4_1_temporal_integrity_report.md
+outputs/ml/phase4_2_personal_calibration_report.md
+outputs/ml/phase4_3_feature_engineering_report.md
+outputs/ml/phase4_results_audit.md
+outputs/ml/phase4_6_generalization_audit/generalization_audit.md
+outputs/ml/phase4_7_calibration_protocol/phase4_7_summary.md
+outputs/ml/phase4_7_calibration_protocol/implementation_readiness_checklist.md

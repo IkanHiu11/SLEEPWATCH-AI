@@ -1,0 +1,10 @@
+# SLEEPWATCH AI Core Dependencies (Python 3.11)
+# Note: mediapipe pulls in opencv-contrib-python automatically.
+# Do NOT add opencv-python here — having both packages corrupts the cv2 namespace on Windows.
+
+mediapipe>=0.10.14
+numpy>=1.26.0
+pandas>=2.1.0
+scikit-learn>=1.4.0
+matplotlib>=3.8.0
+pytest>=8.0.0

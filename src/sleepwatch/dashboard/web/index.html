@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SLEEPWATCH AI — Meeting Attentiveness Monitor</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <h1>SLEEPWATCH AI</h1>
+          <p class="subtitle">Real-Time Meeting Attentiveness &amp; Alertness Monitor</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Dashboard sections">
+        <button class="nav-btn active" data-tab="monitor">Live Monitor</button>
+        <button class="nav-btn" data-tab="analytics">Session Analytics</button>
+        <button class="nav-btn" data-tab="history">Session History</button>
+        <button class="nav-btn" data-tab="settings">Settings</button>
+      </nav>
+
+      <div class="privacy-chip" title="All webcam processing stays on your device">
+        Local Processing &bull; No Video Saved
+      </div>
+    </header>
+
+    <!-- Error / Status Notification Banner -->
+    <div id="alertBanner" class="banner hidden" role="status"></div>
+
+    <!-- Section A: Persistent Overview Strip -->
+    <section class="overview-strip">
+      <div class="ov-card">
+        <span class="ov-label">Monitoring</span>
+        <span id="ovMonitoring" class="ov-value">IDLE</span>
+      </div>
+      <div class="ov-card">
+        <span class="ov-label">Camera</span>
+        <span id="ovCamera" class="ov-value">Disconnected</span>
+      </div>
+      <div class="ov-card">
+        <span class="ov-label">Face Detection</span>
+        <span id="ovFace" class="ov-value">N/A</span>
+      </div>
+      <div class="ov-card">
+        <span class="ov-label">Alertness State</span>
+        <span id="ovState" class="state-pill state-UNKNOWN">UNKNOWN</span>
+      </div>
+      <div class="ov-card">
+        <span class="ov-label">Session Timer</span>
+        <span id="ovTimer" class="ov-value mono">00:00</span>
+      </div>
+      <div class="ov-card">
+        <span class="ov-label">Model Mode</span>
+        <span id="ovMode" class="ov-value">Rule-Based</span>
+      </div>
+    </section>
+
+    <!-- TAB 1: OVERVIEW + LIVE MONITORING + METRICS + ALERTS -->
+    <main id="tab-monitor" class="tab-panel active">
+      <div class="monitor-grid">
+        <!-- Section B: Live Monitoring -->
+        <section class="card camera-card">
+          <div class="card-header">
+            <h2>Live Camera Feed</h2>
+            <div class="fps-chip">FPS: <span id="liveFps" class="mono">0.0</span></div>
+          </div>
+
+          <div class="video-frame-wrap">
+            <img id="videoStream" class="video-stream hidden" alt="Live camera preview with MediaPipe landmarks" />
+            <div id="videoPlaceholder" class="video-placeholder">
+              <div class="placeholder-icon">&#128249;</div>
+              <p>Camera Inactive</p>
+              <span>Select camera index below and click <strong>Start Monitoring</strong></span>
+            </div>
+          </div>
+
+          <div class="controls-bar">
+            <div class="cam-select-group">
+              <label for="quickCameraIndex">Camera Index</label>
+              <input id="quickCameraIndex" type="number" min="0" max="10" value="0" />
+            </div>
+            <div class="btn-group">
+              <button id="btnStart" class="btn btn-primary">Start Monitoring</button>
+              <button id="btnStop" class="btn btn-danger" disabled>Stop Monitoring</button>
+            </div>
+          </div>
+
+          <!-- Active Classifier Banner -->
+          <div class="classifier-callout">
+            <div class="callout-top">
+              <span class="callout-label">Active Classification</span>
+              <span id="liveStateBadge" class="state-pill state-UNKNOWN">UNKNOWN</span>
+              <span id="liveRuleConf" class="conf-tag">Conf: N/A</span>
+            </div>
+            <p id="liveExplanation" class="callout-reason">Monitoring not started.</p>
+            <div id="multiFaceNotice" class="ml-callout hidden"></div>
+            <div id="experimentalMlRow" class="ml-callout hidden"></div>
+          </div>
+        </section>
+
+        <!-- Section C: Real-Time Metrics -->
+        <section class="card metrics-card">
+          <div class="card-header">
+            <h2>Real-Time Facial &amp; Temporal Metrics</h2>
+            <span class="chip-muted">Unavailable = N/A</span>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-tile">
+              <span class="m-label">Average EAR</span>
+              <span id="mAvgEar" class="m-val mono">N/A</span>
+            </div>
+            <div class="metric-tile">
+              <span class="m-label">Left / Right EAR</span>
+              <span id="mLrEar" class="m-val mono">N/A</span>
+            </div>
+            <div class="metric-tile">
+              <span class="m-label">MAR</span>
+              <span id="mMar" class="m-val mono">N/A</span>
+            </div>
+            <div class="metric-tile accent-tile">
+              <span class="m-label">PERCLOS (30s)</span>
+              <span id="mPerclos" class="m-val mono">N/A</span>
+            </div>
+
+            <div class="metric-tile">
+              <span class="m-label">Blinks (Window / Total)</span>
+              <span id="mBlinks" class="m-val mono">0 / 0</span>
+            </div>
+            <div class="metric-tile">
+              <span class="m-label">Blink Rate / Min</span>
+              <span id="mBlinkRate" class="m-val mono">N/A</span>
+            </div>
+            <div class="metric-tile">
+              <span class="m-label">Avg Blink Duration</span>
+              <span id="mBlinkDur" class="m-val mono">N/A</span>
+            </div>
+            <div class="metric-tile">
+              <span class="m-label">Prolonged Closures</span>
+              <span id="mProlonged" class="m-val mono">0</span>
+            </div>
+
+            <div class="metric-tile">
+              <span class="m-label">Possible Yawns (Win / Tot)</span>
+              <span id="mYawns" class="m-val mono">0 / 0</span>
+            </div>
+            <div class="metric-tile">
+              <span class="m-label">Head Nods (Win / Tot)</span>
+              <span id="mNods" class="m-val mono">0 / 0</span>
+            </div>
+            <div class="metric-tile">
+              <span class="m-label">Head Pitch / Yaw / Roll</span>
+              <span id="mPose" class="m-val mono small-val">N/A</span>
+            </div>
+            <div class="metric-tile">
+              <span class="m-label">Observation Quality</span>
+              <span id="mObsQuality" class="m-val mono">N/A</span>
+            </div>
+          </div>
+
+          <!-- Live mini trend chart -->
+          <div class="mini-chart-box">
+            <div class="mini-chart-head">
+              <span>Live PERCLOS (%) &amp; EAR Trend</span>
+              <span class="legend-inline">
+                <i class="dot dot-cyan"></i>PERCLOS
+                <i class="dot dot-blue"></i>EAR &times; 100
+              </span>
+            </div>
+            <canvas id="liveTrendCanvas" width="560" height="130"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Section D: Alert System & Transition Log -->
+      <section class="card alerts-card">
+        <div class="card-header">
+          <h2>Alert System &amp; State Transition History</h2>
+          <div class="state-legend">
+            <span class="state-pill state-ALERT" data-legend="ALERT">ALERT</span>
+            <span class="state-pill state-SLIGHTLY_DROWSY" data-legend="SLIGHTLY_DROWSY">SLIGHTLY_DROWSY</span>
+            <span class="state-pill state-HIGHLY_DROWSY" data-legend="HIGHLY_DROWSY">HIGHLY_DROWSY</span>
+            <span class="state-pill state-POSSIBLE_SLEEP" data-legend="POSSIBLE_SLEEP">POSSIBLE_SLEEP</span>
+            <span class="state-pill state-UNKNOWN" data-legend="UNKNOWN">UNKNOWN</span>
+          </div>
+        </div>
+        <div id="liveAlertList" class="alert-list">
+          <div class="empty-msg">No state transitions recorded yet. Start monitoring to begin tracking.</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 2: SESSION ANALYTICS (Section E) -->
+    <main id="tab-analytics" class="tab-panel">
+      <div class="card analytics-header-card">
+        <div class="card-header">
+          <div>
+            <h2>Session Summary &amp; Analytics</h2>
+            <p id="analyticsSubtitle" class="subtitle">Stop a monitoring session or open one from Session History.</p>
+          </div>
+          <div id="analyticsExportGroup" class="btn-group hidden">
+            <button id="btnExportCsv" type="button" class="btn btn-secondary">Export CSV</button>
+            <button id="btnExportJson" type="button" class="btn btn-secondary">Export JSON</button>
+          </div>
+        </div>
+
+        <div id="analyticsKpis" class="kpi-grid">
+          <div class="empty-msg">No completed session loaded yet.</div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <section class="card chart-card">
+          <h3>Alertness State Distribution</h3>
+          <canvas id="chartStateDist" width="520" height="230"></canvas>
+          <div id="stateDistTable" class="dist-table"></div>
+        </section>
+
+        <section class="card chart-card">
+          <h3>Alertness Timeline</h3>
+          <canvas id="chartTimeline" width="520" height="230"></canvas>
+          <p id="timelineTooltip" class="chart-hint">Hover over the timeline to inspect state &amp; metrics.</p>
+        </section>
+
+        <section class="card chart-card">
+          <h3>PERCLOS Over Time (%)</h3>
+          <canvas id="chartPerclos" width="520" height="230"></canvas>
+          <p class="chart-hint">Gaps represent insufficient observation (&lt;10s) — never fabricated as 0%.</p>
+        </section>
+
+        <section class="card chart-card">
+          <h3>Blink Activity Over Time (Cumulative)</h3>
+          <canvas id="chartBlinks" width="520" height="230"></canvas>
+          <p class="chart-hint">Tracks verified normal blink events accumulated during the session.</p>
+        </section>
+      </div>
+
+      <section class="card">
+        <h3>Session Alert Events</h3>
+        <div id="analyticsAlerts" class="alert-list">
+          <div class="empty-msg">No session loaded.</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 3: SESSION HISTORY (Section F) -->
+    <main id="tab-history" class="tab-panel">
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Saved Session History</h2>
+            <p class="subtitle">Stored locally under <code>outputs/sessions/</code> — previous sessions are preserved.</p>
+          </div>
+          <button id="btnRefreshHistory" class="btn btn-secondary">Refresh</button>
+        </div>
+        <div id="corruptedSessionsNotice" class="banner hidden"></div>
+        <div id="historyList" class="history-table-wrap">
+          <div class="empty-msg">Loading saved sessions...</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 4: SETTINGS (Section G) -->
+    <main id="tab-settings" class="tab-panel">
+      <div class="settings-grid">
+        <section class="card">
+          <h2>Camera &amp; Monitoring Settings</h2>
+          <div class="form-row">
+            <label for="setCameraIndex">Camera Device Index</label>
+            <div class="inline-field">
+              <input id="setCameraIndex" type="number" min="0" max="10" value="0" />
+              <button id="btnProbeCameras" class="btn btn-secondary">Scan Cameras</button>
+            </div>
+            <p id="probeResult" class="field-hint">Only scans sequentially when monitoring is idle.</p>
+          </div>
+
+          <div class="form-row">
+            <label>Data Storage Location</label>
+            <code id="setSessionsDir" class="path-box">-</code>
+          </div>
+
+          <div class="form-row">
+            <label>Optional ML Inference (Phase 4)</label>
+            <div class="ml-toggle-row">
+              <input id="setMlEnabled" type="checkbox" disabled />
+              <span id="setMlStatus">Checking ML model availability...</span>
+            </div>
+            <select id="setMlModel" class="select-input hidden"></select>
+          </div>
+
+          <button id="btnSaveSettings" class="btn btn-primary">Apply Settings</button>
+          <p id="settingsFeedback" class="field-hint"></p>
+        </section>
+
+        <section class="card">
+          <h2>Calibration &amp; Threshold Governance</h2>
+          <div id="calibCardBody" class="calib-info">
+            Loading calibration status...
+          </div>
+          <div class="lock-box">
+            <strong>Protected Classification Parameters:</strong>
+            <p id="thresholdsLockedNote">
+              EAR, MAR, PERCLOS, calibration medians, and Phase 3 alertness rules remain locked to
+              verified module defaults and cannot be silently altered from the UI.
+            </p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span id="disclaimerText">
+        SLEEPWATCH AI estimates visible facial alertness indicators for academic study only. It is NOT a medical diagnostic tool.
+      </span>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

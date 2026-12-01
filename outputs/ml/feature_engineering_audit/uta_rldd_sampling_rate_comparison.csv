@@ -1,0 +1,8 @@
+candidate_name,target_fps,frame_step_ms,est_total_frames_36_clips,frame_reduction_pct,expected_samples_per_30s_window,frames_across_180ms_blink,frames_across_800ms_prolonged_closure,recommended,engineering_assessment
+Native (No Resampling),,,616732,0.0,,,,False,Variable (~15-30 FPS): preserves FPS heterogeneity
+30.0 FPS Cap,30.0,33.33,616346,0.06,900.0,5.4,24.0,False,Redundant for 29.97 FPS; zero benefit for 15 FPS clips
+20.0 FPS Cap,20.0,50.0,426169,30.9,600.0,3.6,16.0,False,Good timing but still above lowest UTA-RLDD native FPS (15.03)
+15.0 FPS Recommended,15.0,66.67,323398,47.56,450.0,2.7,12.0,True,"RECOMMENDED: equalizes 15-30 FPS clips, cuts compute ~47.6%, preserves >=2 frames per typical blink (120-400ms)"
+12.0 FPS Cap,12.0,83.33,258730,58.05,360.0,2.16,9.6,False,Coarsens normal blink timing (83.3 ms step > 60 ms min_blink_duration_ms)
+10.0 FPS Cap,10.0,100.0,215615,65.04,300.0,1.8,8.0,False,High risk of missing/aliasing fast blinks (100 ms step)
+5.0 FPS Cap,5.0,200.0,107827,82.52,150.0,0.9,4.0,False,Unsuitable: 200 ms step misses/aliases normal blinks (60-500 ms)

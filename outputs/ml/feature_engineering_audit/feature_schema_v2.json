@@ -1,0 +1,201 @@
+{
+  "schema_version": "2.0",
+  "full_feature_names": [
+    "avg_ear",
+    "left_ear",
+    "right_ear",
+    "relative_ear_to_baseline",
+    "perclos",
+    "blink_rate_per_min",
+    "avg_blink_duration_ms",
+    "prolonged_closure_count",
+    "max_eye_closure_duration_ms",
+    "avg_mar",
+    "relative_mar_to_baseline",
+    "possible_yawn_rate_per_min",
+    "relative_pitch_deg",
+    "relative_yaw_deg",
+    "relative_roll_deg",
+    "head_nod_rate_per_min",
+    "active_head_down_ms",
+    "measurement_coverage_ratio",
+    "missing_face_percentage"
+  ],
+  "core_feature_names": [
+    "avg_ear",
+    "left_ear",
+    "right_ear",
+    "perclos",
+    "blink_rate_per_min",
+    "avg_blink_duration_ms",
+    "prolonged_closure_count",
+    "max_eye_closure_duration_ms",
+    "avg_mar",
+    "possible_yawn_rate_per_min",
+    "head_nod_rate_per_min",
+    "active_head_down_ms",
+    "measurement_coverage_ratio",
+    "missing_face_percentage"
+  ],
+  "baseline_dependent_features": [
+    "relative_ear_to_baseline",
+    "relative_mar_to_baseline",
+    "relative_pitch_deg",
+    "relative_yaw_deg",
+    "relative_roll_deg"
+  ],
+  "feature_count_full": 19,
+  "feature_count_core": 14,
+  "removed_from_v1": {
+    "valid_measurement_count": "Removed due to 38.10x participant/class variance and direct video FPS leakage (618.8 vs 905.2 frames/30s); replaced by FPS-independent measurement_coverage_ratio.",
+    "valid_observation_ms": "Removed from ML inputs to avoid exact r=1.0 collinearity with measurement_coverage_ratio over fixed 30s windows (retained in WindowSummary/sufficiency gating).",
+    "blink_count": "Removed as redundant with blink_rate_per_min (Pearson r=0.99997); rate normalizes partial-coverage windows.",
+    "possible_yawn_count": "Removed as redundant with possible_yawn_rate_per_min (Pearson r=0.9995); rate normalizes partial-coverage windows.",
+    "head_nod_count": "Consolidated into duration-normalized head_nod_rate_per_min (Pearson r=0.99993) for consistency across episodic rates."
+  },
+  "added_or_modified_in_v2": {
+    "measurement_coverage_ratio": "Time-based ratio valid_observation_ms / window_duration_ms in [0.0, 1.0]; immune to variable/irregular FPS and dropped duplicates.",
+    "head_nod_rate_per_min": "Completed head nods normalized per valid observation minute when >= min_valid_observation_ms (else NaN).",
+    "empty_window_semantics": "When valid_observation_ms <= 0, behavioral features stay NaN rather than 0.0 while measurement_coverage_ratio == 0.0."
+  },
+  "recommended_extraction_sampling": {
+    "recommended_target_fps": 15.0,
+    "default_target_fps_changed": false,
+    "sampling_notes": "Temporal durations remain measured in milliseconds; duplicate timestamps are deduplicated; gap-burst bug prevented in downsampling."
+  },
+  "features": {
+    "avg_ear": {
+      "category": "eye",
+      "unit": "ratio (unitless)",
+      "description": "Mean binocular Eye Aspect Ratio across valid face frames in (cutoff_ms, now_ms].",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms <= 0 or no valid EAR frames exist."
+    },
+    "left_ear": {
+      "category": "eye",
+      "unit": "ratio (unitless)",
+      "description": "Mean anatomical left-eye EAR in (cutoff_ms, now_ms]; retained for ocular/camera asymmetry.",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms <= 0 or left EAR is unavailable."
+    },
+    "right_ear": {
+      "category": "eye",
+      "unit": "ratio (unitless)",
+      "description": "Mean anatomical right-eye EAR in (cutoff_ms, now_ms]; retained for ocular/camera asymmetry.",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms <= 0 or right EAR is unavailable."
+    },
+    "relative_ear_to_baseline": {
+      "category": "eye",
+      "unit": "ratio (unitless)",
+      "description": "Ratio avg_ear / baseline.ear relative to an ACCEPTED personal neutral baseline.",
+      "baseline_dependent": true,
+      "missing_value_behavior": "NaN whenever no ACCEPTED baseline exists (never zero-filled or defaulted to 0.21)."
+    },
+    "perclos": {
+      "category": "eye",
+      "unit": "percent (%)",
+      "description": "Percentage of valid observation time in (cutoff_ms, now_ms] with average_ear < ear_close_threshold.",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms < min_valid_observation_ms."
+    },
+    "blink_rate_per_min": {
+      "category": "eye",
+      "unit": "events / minute",
+      "description": "Completed normal blinks per minute normalized by valid_observation_ms (replaces collinear blink_count).",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms < min_valid_observation_ms; genuine 0.0 when observed with 0 blinks."
+    },
+    "avg_blink_duration_ms": {
+      "category": "eye",
+      "unit": "milliseconds (ms)",
+      "description": "Mean duration of completed blinks whose end falls in (cutoff_ms, now_ms].",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when blink_count == 0 (filled row-locally to 0.0 inside ML preprocessing only when blink rate == 0.0)."
+    },
+    "prolonged_closure_count": {
+      "category": "eye",
+      "unit": "count (events/window)",
+      "description": "Completed prolonged eye closures (>= 800 ms) ending inside (cutoff_ms, now_ms].",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms <= 0 (empty/unobserved window)."
+    },
+    "max_eye_closure_duration_ms": {
+      "category": "eye",
+      "unit": "milliseconds (ms)",
+      "description": "Longest eye closure episode clipped strictly to [cutoff_ms, now_ms] (bounded <= window_duration_ms).",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms <= 0; genuine 0.0 when observed with no closures."
+    },
+    "avg_mar": {
+      "category": "mouth",
+      "unit": "ratio (unitless)",
+      "description": "Mean Mouth Aspect Ratio across valid face frames in (cutoff_ms, now_ms].",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms <= 0 or no valid MAR frames exist."
+    },
+    "relative_mar_to_baseline": {
+      "category": "mouth",
+      "unit": "ratio delta (unitless)",
+      "description": "Signed difference avg_mar - baseline.mar relative to an ACCEPTED personal neutral baseline.",
+      "baseline_dependent": true,
+      "missing_value_behavior": "NaN whenever no ACCEPTED baseline exists."
+    },
+    "possible_yawn_rate_per_min": {
+      "category": "mouth",
+      "unit": "events / minute",
+      "description": "Possible sustained yawn triggers per minute normalized by valid_observation_ms (replaces collinear possible_yawn_count).",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms < min_valid_observation_ms; genuine 0.0 when observed with 0 yawns."
+    },
+    "relative_pitch_deg": {
+      "category": "head_pose",
+      "unit": "degrees (deg)",
+      "description": "Mean (pitch - baseline.pitch) across valid pose frames in (cutoff_ms, now_ms].",
+      "baseline_dependent": true,
+      "missing_value_behavior": "NaN whenever no ACCEPTED baseline exists or pose is unavailable."
+    },
+    "relative_yaw_deg": {
+      "category": "head_pose",
+      "unit": "degrees (deg)",
+      "description": "Mean (yaw - baseline.yaw) across valid pose frames in (cutoff_ms, now_ms].",
+      "baseline_dependent": true,
+      "missing_value_behavior": "NaN whenever no ACCEPTED baseline exists or pose is unavailable."
+    },
+    "relative_roll_deg": {
+      "category": "head_pose",
+      "unit": "degrees (deg)",
+      "description": "Mean (roll - baseline.roll) across valid pose frames in (cutoff_ms, now_ms].",
+      "baseline_dependent": true,
+      "missing_value_behavior": "NaN whenever no ACCEPTED baseline exists or pose is unavailable."
+    },
+    "head_nod_rate_per_min": {
+      "category": "head_pose",
+      "unit": "events / minute",
+      "description": "Completed head-nod cycles per minute normalized by valid_observation_ms (replaces raw head_nod_count).",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms < min_valid_observation_ms; genuine 0.0 when observed with 0 nods."
+    },
+    "active_head_down_ms": {
+      "category": "head_pose",
+      "unit": "milliseconds (ms)",
+      "description": "Active ongoing downward head posture clipped strictly to [cutoff_ms, now_ms] (bounded <= window_duration_ms).",
+      "baseline_dependent": false,
+      "missing_value_behavior": "NaN when valid_observation_ms <= 0; genuine 0.0 when observed upright."
+    },
+    "measurement_coverage_ratio": {
+      "category": "quality",
+      "unit": "ratio in [0.0, 1.0]",
+      "description": "Time-based fraction valid_observation_ms / window_duration_ms across verified timestamp intervals (<= max_frame_gap_ms). FPS-independent.",
+      "baseline_dependent": false,
+      "missing_value_behavior": "0.0 when valid_observation_ms <= 0 (empty or all-dropped window); NaN only if window_duration_ms <= 0."
+    },
+    "missing_face_percentage": {
+      "category": "quality",
+      "unit": "percent (%)",
+      "description": "Percentage of accounted tracked time in window where face_detected was False.",
+      "baseline_dependent": false,
+      "missing_value_behavior": "100.0 when no face-detected intervals exist inside contiguous tracked intervals."
+    }
+  }
+}

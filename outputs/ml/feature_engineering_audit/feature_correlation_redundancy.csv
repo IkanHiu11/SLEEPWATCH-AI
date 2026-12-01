@@ -1,0 +1,24 @@
+v1_feature,baseline_dependent,max_abs_pearson_partner_v1,pearson_r_with_partner,eta2_class_v1,eta2_participant_v1,phase4_3_action,v2_feature_name,reasoning
+avg_ear,False,left_ear,0.9971,0.0316,0.7936,RETAIN,avg_ear,Core binocular eye-openness metric; less asymmetric variance than single eye.
+left_ear,False,avg_ear,0.9971,0.03,0.7994,RETAIN,left_ear,Retained despite r=0.9971 with avg_ear to detect left/right ocular asymmetry and lateral camera yaw (>0.03 diff in 97/704 windows).
+right_ear,False,avg_ear,0.997,0.033,0.7813,RETAIN,right_ear,Retained despite r=0.9970 with avg_ear to preserve eye asymmetry and partial-occlusion sensitivity.
+relative_ear_to_baseline,True,(all-NaN in uncalibrated Fold1 CSV),,,,RETAIN (BASELINE_DEP),relative_ear_to_baseline,Essential person-normalized ocular ratio when ACCEPTED calibration exists; stays NaN otherwise.
+perclos,False,avg_ear,-0.958,0.0313,0.7446,RETAIN,perclos,Core temporal % eyelid closure metric; uncalibrated r=-0.958 w/ avg_ear was a static 0.21 threshold artifact.
+blink_count,False,blink_rate_per_min,1.0,0.0431,0.4682,REMOVE,(replaced by blink_rate_per_min),Pearson r=0.99997 with blink_rate_per_min; raw count attenuates partial valid-observation windows.
+blink_rate_per_min,False,blink_count,1.0,0.0432,0.4684,RETAIN,blink_rate_per_min,Duration-normalized blink frequency independent of partial window drops or FPS.
+avg_blink_duration_ms,False,left_ear,-0.7874,0.0419,0.4658,RETAIN,avg_blink_duration_ms,Independent blink kinematics cue separating crisp (150ms) vs slow (>=300ms) blinks.
+prolonged_closure_count,False,avg_blink_duration_ms,0.3833,0.0101,0.1193,RETAIN,prolonged_closure_count,Measures repeated prolonged closure episode frequency (>=800ms); low correlation (r=-0.138) w/ max_eye_closure_duration_ms.
+max_eye_closure_duration_ms,False,perclos,0.6665,0.0047,0.374,RETAIN,max_eye_closure_duration_ms,Peak continuous closure severity clipped cleanly <= window_duration_ms in Phase 4.1.1.
+avg_mar,False,valid_measurement_count,-0.4004,0.0178,0.1547,RETAIN,avg_mar,Core mouth-opening metric with relatively low participant variance ratio.
+relative_mar_to_baseline,True,(all-NaN in uncalibrated Fold1 CSV),,,,RETAIN (BASELINE_DEP),relative_mar_to_baseline,Person-normalized mouth opening delta when ACCEPTED calibration exists; stays NaN otherwise.
+possible_yawn_count,False,possible_yawn_rate_per_min,0.9995,0.0265,0.0723,REMOVE,(replaced by possible_yawn_rate_per_min),Pearson r=0.9995 (Spearman 1.0) with possible_yawn_rate_per_min.
+possible_yawn_rate_per_min,False,possible_yawn_count,0.9995,0.0265,0.0722,RETAIN,possible_yawn_rate_per_min,Duration-normalized sustained yawn rate in events/min; NaN when observation insufficient.
+relative_pitch_deg,True,(all-NaN in uncalibrated Fold1 CSV),,,,RETAIN (BASELINE_DEP),relative_pitch_deg,Signed downward/upward head pitch shift vs personal neutral; NaN when uncalibrated.
+relative_yaw_deg,True,(all-NaN in uncalibrated Fold1 CSV),,,,RETAIN (BASELINE_DEP),relative_yaw_deg,Signed left/right head turn vs personal neutral; NaN when uncalibrated.
+relative_roll_deg,True,(all-NaN in uncalibrated Fold1 CSV),,,,RETAIN (BASELINE_DEP),relative_roll_deg,Signed lateral head tilt vs personal neutral; NaN when uncalibrated.
+head_nod_count,False,perclos,-0.22,0.0186,0.1293,MODIFY -> head_nod_rate_per_min,head_nod_rate_per_min,Consolidated to duration-normalized rate (r=0.99993 w/ count) matching blink & yawn rates.
+active_head_down_ms,False,right_ear,-0.1205,0.0144,0.3265,RETAIN,active_head_down_ms,Captures sustained unrecovered head drop (r=-0.058 w/ head_nod_count) clipped <= window_duration_ms.
+valid_observation_ms,False,missing_face_percentage,-0.8716,0.0071,0.023,REMOVE,(replaced by measurement_coverage_ratio),Exact Pearson r=1.0000 collinearity with measurement_coverage_ratio over fixed 30s windows; kept in WindowSummary/sufficiency gating.
+missing_face_percentage,False,valid_observation_ms,-0.8716,0.009,0.0281,RETAIN,missing_face_percentage,"Captures explicit face_detected=False fraction inside tracked intervals (r=-0.8716, distinct from gap drops)."
+valid_measurement_count,False,left_ear,-0.4613,0.0157,0.5976,REMOVE,(replaced by measurement_coverage_ratio),"Severe FPS proxy confound (38.10x participant/class variance, 618.8 vs 905.2 counts/30s); replaced by FPS-independent coverage."
+(NEW) measurement_coverage_ratio,False,missing_face_percentage,-0.8716,,,ADD,measurement_coverage_ratio,"Valid observation duration divided by window_duration_ms in [0.0, 1.0]; FPS-independent and handles irregular/gap timestamps."

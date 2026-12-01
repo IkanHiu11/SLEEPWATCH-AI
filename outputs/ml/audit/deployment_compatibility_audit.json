@@ -1,0 +1,118 @@
+{
+  "discovered_models": [
+    "logistic_regression",
+    "random_forest"
+  ],
+  "models": {
+    "logistic_regression": {
+      "feature_count": 17,
+      "feature_order_matches_CORE_TEMPORAL_FEATURE_NAMES": true,
+      "excluded_features_absent": true,
+      "metadata_cols_absent": true,
+      "pipeline_steps": [
+        "zero_blink_imputer",
+        "imputer",
+        "scaler",
+        "classifier"
+      ],
+      "label_mapping_target_classes": [
+        "ALERT",
+        "SLIGHTLY_DROWSY",
+        "HIGHLY_DROWSY"
+      ],
+      "eval_macro_f1_stored_matches_oof": true,
+      "live_22to17_zero_blink_no_baseline": {
+        "sufficient_data": true,
+        "predicted_label": "HIGHLY_DROWSY",
+        "probabilities": {
+          "ALERT": 0.00020113511999560554,
+          "HIGHLY_DROWSY": 0.9792392919538833,
+          "SLIGHTLY_DROWSY": 0.02055957292612114
+        }
+      },
+      "live_22to17_zero_blink_with_calibration": {
+        "sufficient_data": true,
+        "predicted_label": "HIGHLY_DROWSY",
+        "probabilities": {
+          "ALERT": 0.00020113511999560554,
+          "HIGHLY_DROWSY": 0.9792392919538833,
+          "SLIGHTLY_DROWSY": 0.02055957292612114
+        }
+      },
+      "live_22to17_with_blink_no_baseline": {
+        "sufficient_data": true,
+        "predicted_label": "HIGHLY_DROWSY",
+        "probabilities": {
+          "ALERT": 2.0292298457025166e-06,
+          "HIGHLY_DROWSY": 0.9980851142011522,
+          "SLIGHTLY_DROWSY": 0.0019128565690019763
+        }
+      },
+      "nonzero_blink_nan_fallback_label": "HIGHLY_DROWSY",
+      "avg_predict_from_window_ms_per_frame": 2.686,
+      "estimated_cpu_pct_at_24fps": 6.4,
+      "compare_rule_vs_ml_in_sample_compatible": true
+    },
+    "random_forest": {
+      "feature_count": 17,
+      "feature_order_matches_CORE_TEMPORAL_FEATURE_NAMES": true,
+      "excluded_features_absent": true,
+      "metadata_cols_absent": true,
+      "pipeline_steps": [
+        "zero_blink_imputer",
+        "imputer",
+        "classifier"
+      ],
+      "label_mapping_target_classes": [
+        "ALERT",
+        "SLIGHTLY_DROWSY",
+        "HIGHLY_DROWSY"
+      ],
+      "eval_macro_f1_stored_matches_oof": true,
+      "live_22to17_zero_blink_no_baseline": {
+        "sufficient_data": true,
+        "predicted_label": "SLIGHTLY_DROWSY",
+        "probabilities": {
+          "ALERT": 0.07,
+          "HIGHLY_DROWSY": 0.245,
+          "SLIGHTLY_DROWSY": 0.685
+        }
+      },
+      "live_22to17_zero_blink_with_calibration": {
+        "sufficient_data": true,
+        "predicted_label": "SLIGHTLY_DROWSY",
+        "probabilities": {
+          "ALERT": 0.07,
+          "HIGHLY_DROWSY": 0.245,
+          "SLIGHTLY_DROWSY": 0.685
+        }
+      },
+      "live_22to17_with_blink_no_baseline": {
+        "sufficient_data": true,
+        "predicted_label": "SLIGHTLY_DROWSY",
+        "probabilities": {
+          "ALERT": 0.03,
+          "HIGHLY_DROWSY": 0.465,
+          "SLIGHTLY_DROWSY": 0.505
+        }
+      },
+      "nonzero_blink_nan_fallback_label": "ALERT",
+      "avg_predict_from_window_ms_per_frame": 36.491,
+      "estimated_cpu_pct_at_24fps": 87.6,
+      "compare_rule_vs_ml_in_sample_compatible": true
+    }
+  },
+  "monitoring_service": {
+    "initial_ml_available": true,
+    "initial_available_ml_models": [
+      "logistic_regression",
+      "random_forest"
+    ],
+    "initial_ml_enabled_default": false,
+    "initial_selected_ml_model": "logistic_regression",
+    "calibration_loaded_on_disk": true,
+    "toggle_lr_succeeded": true,
+    "toggle_rf_succeeded": true,
+    "evaluate_ml_and_compare_cli_note": "scripts/evaluate_ml.py and scripts/compare_classifiers.py default to --split-json outputs/ml/baseline_evaluation_split_assignments.json looking for 'test_groups'; fold1_cv_split_assignments.json stores CV 'folds' rather than a single 'test_groups' key."
+  }
+}

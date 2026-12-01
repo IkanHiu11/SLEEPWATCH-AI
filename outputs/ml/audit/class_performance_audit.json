@@ -1,0 +1,340 @@
+{
+  "logistic_regression": {
+    "window_oof": {
+      "n_samples": 704,
+      "accuracy": 0.4403409090909091,
+      "balanced_accuracy": 0.4396647827610171,
+      "macro_precision": 0.456115099807551,
+      "macro_recall": 0.4396647827610171,
+      "macro_f1": 0.4408871392129334,
+      "weighted_f1": 0.4415162758059175,
+      "per_class_metrics": {
+        "ALERT": {
+          "precision": 0.4681647940074906,
+          "recall": 0.5230125523012552,
+          "f1": 0.49407114624505927,
+          "support": 239
+        },
+        "SLIGHTLY_DROWSY": {
+          "precision": 0.55,
+          "recall": 0.37606837606837606,
+          "f1": 0.4467005076142132,
+          "support": 234
+        },
+        "HIGHLY_DROWSY": {
+          "precision": 0.35018050541516244,
+          "recall": 0.4199134199134199,
+          "f1": 0.38188976377952755,
+          "support": 231
+        }
+      },
+      "confusion_matrix": [
+        [
+          125,
+          12,
+          102
+        ],
+        [
+          68,
+          88,
+          78
+        ],
+        [
+          74,
+          60,
+          97
+        ]
+      ],
+      "classification_report": "                 precision    recall  f1-score   support\n\n          ALERT       0.47      0.52      0.49       239\nSLIGHTLY_DROWSY       0.55      0.38      0.45       234\n  HIGHLY_DROWSY       0.35      0.42      0.38       231\n\n       accuracy                           0.44       704\n      macro avg       0.46      0.44      0.44       704\n   weighted avg       0.46      0.44      0.44       704\n"
+    },
+    "video_oof_mean_prob": {
+      "n_samples": 36,
+      "accuracy": 0.4722222222222222,
+      "balanced_accuracy": 0.47222222222222227,
+      "macro_precision": 0.4851851851851852,
+      "macro_recall": 0.47222222222222227,
+      "macro_f1": 0.4735449735449735,
+      "weighted_f1": 0.47354497354497355,
+      "per_class_metrics": {
+        "ALERT": {
+          "precision": 0.5,
+          "recall": 0.5,
+          "f1": 0.5,
+          "support": 12
+        },
+        "SLIGHTLY_DROWSY": {
+          "precision": 0.5555555555555556,
+          "recall": 0.4166666666666667,
+          "f1": 0.47619047619047616,
+          "support": 12
+        },
+        "HIGHLY_DROWSY": {
+          "precision": 0.4,
+          "recall": 0.5,
+          "f1": 0.4444444444444444,
+          "support": 12
+        }
+      },
+      "confusion_matrix": [
+        [
+          6,
+          1,
+          5
+        ],
+        [
+          3,
+          5,
+          4
+        ],
+        [
+          3,
+          3,
+          6
+        ]
+      ],
+      "classification_report": "                 precision    recall  f1-score   support\n\n          ALERT       0.50      0.50      0.50        12\nSLIGHTLY_DROWSY       0.56      0.42      0.48        12\n  HIGHLY_DROWSY       0.40      0.50      0.44        12\n\n       accuracy                           0.47        36\n      macro avg       0.49      0.47      0.47        36\n   weighted avg       0.49      0.47      0.47        36\n"
+    },
+    "highly_drowsy_window_breakdown": {
+      "total_support": 231,
+      "true_positives_correct": 97,
+      "false_negatives_to_slightly_drowsy": 60,
+      "false_negatives_to_alert_critical": 74,
+      "recall": 0.4199134199134199,
+      "critical_alert_miss_rate": 0.3203463203463203
+    },
+    "highly_drowsy_video_breakdown": {
+      "total_support": 12,
+      "true_positives_correct": 6,
+      "false_negatives_to_slightly_drowsy": 3,
+      "false_negatives_to_alert_critical": 3,
+      "recall": 0.5,
+      "missed_sessions": [
+        {
+          "session_id": "01_10",
+          "predicted_mean_prob": "ALERT",
+          "mean_prob_ALERT": 0.3863,
+          "mean_prob_SLIGHTLY_DROWSY": 0.3202,
+          "mean_prob_HIGHLY_DROWSY": 0.2935
+        },
+        {
+          "session_id": "02_10",
+          "predicted_mean_prob": "ALERT",
+          "mean_prob_ALERT": 0.4519,
+          "mean_prob_SLIGHTLY_DROWSY": 0.1862,
+          "mean_prob_HIGHLY_DROWSY": 0.3619
+        },
+        {
+          "session_id": "03_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.0769,
+          "mean_prob_SLIGHTLY_DROWSY": 0.7023,
+          "mean_prob_HIGHLY_DROWSY": 0.2208
+        },
+        {
+          "session_id": "09_10",
+          "predicted_mean_prob": "ALERT",
+          "mean_prob_ALERT": 0.4779,
+          "mean_prob_SLIGHTLY_DROWSY": 0.2113,
+          "mean_prob_HIGHLY_DROWSY": 0.3108
+        },
+        {
+          "session_id": "10_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.1456,
+          "mean_prob_SLIGHTLY_DROWSY": 0.651,
+          "mean_prob_HIGHLY_DROWSY": 0.2034
+        },
+        {
+          "session_id": "12_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.2711,
+          "mean_prob_SLIGHTLY_DROWSY": 0.5438,
+          "mean_prob_HIGHLY_DROWSY": 0.185
+        }
+      ]
+    }
+  },
+  "random_forest": {
+    "window_oof": {
+      "n_samples": 704,
+      "accuracy": 0.3409090909090909,
+      "balanced_accuracy": 0.3401088296485786,
+      "macro_precision": 0.3419375273044998,
+      "macro_recall": 0.3401088296485786,
+      "macro_f1": 0.3328399969812595,
+      "weighted_f1": 0.33360066787297205,
+      "per_class_metrics": {
+        "ALERT": {
+          "precision": 0.4036697247706422,
+          "recall": 0.3682008368200837,
+          "f1": 0.3851203501094092,
+          "support": 239
+        },
+        "SLIGHTLY_DROWSY": {
+          "precision": 0.31547619047619047,
+          "recall": 0.452991452991453,
+          "f1": 0.3719298245614035,
+          "support": 234
+        },
+        "HIGHLY_DROWSY": {
+          "precision": 0.30666666666666664,
+          "recall": 0.19913419913419914,
+          "f1": 0.24146981627296588,
+          "support": 231
+        }
+      },
+      "confusion_matrix": [
+        [
+          88,
+          111,
+          40
+        ],
+        [
+          64,
+          106,
+          64
+        ],
+        [
+          66,
+          119,
+          46
+        ]
+      ],
+      "classification_report": "                 precision    recall  f1-score   support\n\n          ALERT       0.40      0.37      0.39       239\nSLIGHTLY_DROWSY       0.32      0.45      0.37       234\n  HIGHLY_DROWSY       0.31      0.20      0.24       231\n\n       accuracy                           0.34       704\n      macro avg       0.34      0.34      0.33       704\n   weighted avg       0.34      0.34      0.33       704\n"
+    },
+    "video_oof_mean_prob": {
+      "n_samples": 36,
+      "accuracy": 0.4166666666666667,
+      "balanced_accuracy": 0.4166666666666667,
+      "macro_precision": 0.4228070175438597,
+      "macro_recall": 0.41666666666666674,
+      "macro_f1": 0.3956356736242885,
+      "weighted_f1": 0.3956356736242884,
+      "per_class_metrics": {
+        "ALERT": {
+          "precision": 0.5,
+          "recall": 0.5,
+          "f1": 0.5,
+          "support": 12
+        },
+        "SLIGHTLY_DROWSY": {
+          "precision": 0.3684210526315789,
+          "recall": 0.5833333333333334,
+          "f1": 0.45161290322580644,
+          "support": 12
+        },
+        "HIGHLY_DROWSY": {
+          "precision": 0.4,
+          "recall": 0.16666666666666666,
+          "f1": 0.23529411764705882,
+          "support": 12
+        }
+      },
+      "confusion_matrix": [
+        [
+          6,
+          5,
+          1
+        ],
+        [
+          3,
+          7,
+          2
+        ],
+        [
+          3,
+          7,
+          2
+        ]
+      ],
+      "classification_report": "                 precision    recall  f1-score   support\n\n          ALERT       0.50      0.50      0.50        12\nSLIGHTLY_DROWSY       0.37      0.58      0.45        12\n  HIGHLY_DROWSY       0.40      0.17      0.24        12\n\n       accuracy                           0.42        36\n      macro avg       0.42      0.42      0.40        36\n   weighted avg       0.42      0.42      0.40        36\n"
+    },
+    "highly_drowsy_window_breakdown": {
+      "total_support": 231,
+      "true_positives_correct": 46,
+      "false_negatives_to_slightly_drowsy": 119,
+      "false_negatives_to_alert_critical": 66,
+      "recall": 0.19913419913419914,
+      "critical_alert_miss_rate": 0.2857142857142857
+    },
+    "highly_drowsy_video_breakdown": {
+      "total_support": 12,
+      "true_positives_correct": 2,
+      "false_negatives_to_slightly_drowsy": 7,
+      "false_negatives_to_alert_critical": 3,
+      "recall": 0.16666666666666666,
+      "missed_sessions": [
+        {
+          "session_id": "01_10",
+          "predicted_mean_prob": "ALERT",
+          "mean_prob_ALERT": 0.5855,
+          "mean_prob_SLIGHTLY_DROWSY": 0.2033,
+          "mean_prob_HIGHLY_DROWSY": 0.2113
+        },
+        {
+          "session_id": "02_10",
+          "predicted_mean_prob": "ALERT",
+          "mean_prob_ALERT": 0.7408,
+          "mean_prob_SLIGHTLY_DROWSY": 0.0488,
+          "mean_prob_HIGHLY_DROWSY": 0.2105
+        },
+        {
+          "session_id": "03_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.0475,
+          "mean_prob_SLIGHTLY_DROWSY": 0.6563,
+          "mean_prob_HIGHLY_DROWSY": 0.2963
+        },
+        {
+          "session_id": "04_10",
+          "predicted_mean_prob": "ALERT",
+          "mean_prob_ALERT": 0.586,
+          "mean_prob_SLIGHTLY_DROWSY": 0.112,
+          "mean_prob_HIGHLY_DROWSY": 0.302
+        },
+        {
+          "session_id": "05_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.24,
+          "mean_prob_SLIGHTLY_DROWSY": 0.5447,
+          "mean_prob_HIGHLY_DROWSY": 0.2153
+        },
+        {
+          "session_id": "06_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.1611,
+          "mean_prob_SLIGHTLY_DROWSY": 0.7418,
+          "mean_prob_HIGHLY_DROWSY": 0.0971
+        },
+        {
+          "session_id": "08_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.2511,
+          "mean_prob_SLIGHTLY_DROWSY": 0.4442,
+          "mean_prob_HIGHLY_DROWSY": 0.3047
+        },
+        {
+          "session_id": "10_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.1092,
+          "mean_prob_SLIGHTLY_DROWSY": 0.5713,
+          "mean_prob_HIGHLY_DROWSY": 0.3195
+        },
+        {
+          "session_id": "11_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.2033,
+          "mean_prob_SLIGHTLY_DROWSY": 0.762,
+          "mean_prob_HIGHLY_DROWSY": 0.0348
+        },
+        {
+          "session_id": "12_10",
+          "predicted_mean_prob": "SLIGHTLY_DROWSY",
+          "mean_prob_ALERT": 0.0422,
+          "mean_prob_SLIGHTLY_DROWSY": 0.7722,
+          "mean_prob_HIGHLY_DROWSY": 0.1856
+        }
+      ]
+    }
+  }
+}

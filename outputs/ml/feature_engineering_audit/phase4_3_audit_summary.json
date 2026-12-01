@@ -1,0 +1,436 @@
+{
+  "video_fps_summary": {
+    "total_videos": 36,
+    "total_decoded_frames": 616732,
+    "total_duration_sec": 21557.75,
+    "effective_fps_min": 15.0299,
+    "effective_fps_median": 29.9689,
+    "effective_fps_mean": 28.6221,
+    "effective_fps_max": 30.1747,
+    "vfr_or_irregular_video_ids": [
+      "uta_rldd_06_10",
+      "uta_rldd_07_5",
+      "uta_rldd_11_0",
+      "uta_rldd_11_10",
+      "uta_rldd_11_5",
+      "uta_rldd_12_0",
+      "uta_rldd_12_10",
+      "uta_rldd_12_5"
+    ],
+    "within_participant_fps_shifts": {
+      "04": {
+        "Alert": 25.0,
+        "Low Vigilant": 30.0,
+        "Drowsy": 25.0
+      },
+      "06": {
+        "Alert": 24.9621,
+        "Low Vigilant": 29.9074,
+        "Drowsy": 23.8196
+      },
+      "11": {
+        "Alert": 29.9397,
+        "Low Vigilant": 15.0299,
+        "Drowsy": 17.16
+      }
+    },
+    "extensions": {
+      ".mp4": 21,
+      ".MOV": 10,
+      ".mov": 5
+    },
+    "resolutions": {
+      "1080x1920": 11,
+      "1280x720": 7,
+      "720x1280": 5,
+      "1920x1080": 4,
+      "1440x2560": 3,
+      "1080x720": 2,
+      "848x480": 1,
+      "480x848": 1,
+      "480x720": 1,
+      "320x568": 1
+    }
+  },
+  "feature_redundancy_summary": {
+    "row_count": 704,
+    "high_correlation_pairs": [
+      {
+        "feature_a": "blink_count",
+        "feature_b": "blink_rate_per_min",
+        "pearson_r": 1.0,
+        "spearman_rho": 1.0
+      },
+      {
+        "feature_a": "possible_yawn_count",
+        "feature_b": "possible_yawn_rate_per_min",
+        "pearson_r": 0.9995,
+        "spearman_rho": 1.0
+      },
+      {
+        "feature_a": "avg_ear",
+        "feature_b": "left_ear",
+        "pearson_r": 0.9971,
+        "spearman_rho": 0.9652
+      },
+      {
+        "feature_a": "avg_ear",
+        "feature_b": "right_ear",
+        "pearson_r": 0.997,
+        "spearman_rho": 0.9875
+      },
+      {
+        "feature_a": "left_ear",
+        "feature_b": "right_ear",
+        "pearson_r": 0.9881,
+        "spearman_rho": 0.9237
+      },
+      {
+        "feature_a": "avg_ear",
+        "feature_b": "perclos",
+        "pearson_r": -0.958,
+        "spearman_rho": -0.8487
+      },
+      {
+        "feature_a": "right_ear",
+        "feature_b": "perclos",
+        "pearson_r": -0.9559,
+        "spearman_rho": -0.8367
+      },
+      {
+        "feature_a": "left_ear",
+        "feature_b": "perclos",
+        "pearson_r": -0.9545,
+        "spearman_rho": -0.8445
+      },
+      {
+        "feature_a": "valid_observation_ms",
+        "feature_b": "missing_face_percentage",
+        "pearson_r": -0.8716,
+        "spearman_rho": -0.9748
+      },
+      {
+        "feature_a": "left_ear",
+        "feature_b": "avg_blink_duration_ms",
+        "pearson_r": -0.7874,
+        "spearman_rho": -0.6914
+      },
+      {
+        "feature_a": "avg_ear",
+        "feature_b": "avg_blink_duration_ms",
+        "pearson_r": -0.7829,
+        "spearman_rho": -0.6859
+      },
+      {
+        "feature_a": "right_ear",
+        "feature_b": "avg_blink_duration_ms",
+        "pearson_r": -0.7489,
+        "spearman_rho": -0.651
+      },
+      {
+        "feature_a": "perclos",
+        "feature_b": "max_eye_closure_duration_ms",
+        "pearson_r": 0.6665,
+        "spearman_rho": 0.8692
+      },
+      {
+        "feature_a": "perclos",
+        "feature_b": "blink_rate_per_min",
+        "pearson_r": -0.6437,
+        "spearman_rho": -0.7216
+      },
+      {
+        "feature_a": "perclos",
+        "feature_b": "blink_count",
+        "pearson_r": -0.6435,
+        "spearman_rho": -0.7218
+      },
+      {
+        "feature_a": "right_ear",
+        "feature_b": "max_eye_closure_duration_ms",
+        "pearson_r": -0.6425,
+        "spearman_rho": -0.7666
+      },
+      {
+        "feature_a": "right_ear",
+        "feature_b": "blink_rate_per_min",
+        "pearson_r": 0.6413,
+        "spearman_rho": 0.7347
+      },
+      {
+        "feature_a": "right_ear",
+        "feature_b": "blink_count",
+        "pearson_r": 0.6408,
+        "spearman_rho": 0.7346
+      },
+      {
+        "feature_a": "avg_ear",
+        "feature_b": "max_eye_closure_duration_ms",
+        "pearson_r": -0.6407,
+        "spearman_rho": -0.7786
+      },
+      {
+        "feature_a": "left_ear",
+        "feature_b": "max_eye_closure_duration_ms",
+        "pearson_r": -0.6352,
+        "spearman_rho": -0.7765
+      },
+      {
+        "feature_a": "avg_ear",
+        "feature_b": "blink_rate_per_min",
+        "pearson_r": 0.6351,
+        "spearman_rho": 0.7346
+      },
+      {
+        "feature_a": "avg_ear",
+        "feature_b": "blink_count",
+        "pearson_r": 0.6348,
+        "spearman_rho": 0.7345
+      },
+      {
+        "feature_a": "left_ear",
+        "feature_b": "blink_rate_per_min",
+        "pearson_r": 0.6254,
+        "spearman_rho": 0.7328
+      },
+      {
+        "feature_a": "left_ear",
+        "feature_b": "blink_count",
+        "pearson_r": 0.6251,
+        "spearman_rho": 0.733
+      },
+      {
+        "feature_a": "avg_blink_duration_ms",
+        "feature_b": "max_eye_closure_duration_ms",
+        "pearson_r": 0.363,
+        "spearman_rho": 0.9253
+      }
+    ],
+    "left_right_ear_asymmetry": {
+      "mean_signed_diff": 0.00232,
+      "mean_abs_diff": 0.01759,
+      "p95_abs_diff": 0.03873,
+      "max_abs_diff": 0.27383,
+      "by_participant": {
+        "01": {
+          "left_ear": 0.16428,
+          "right_ear": 0.15516,
+          "ear_diff": 0.00912,
+          "ear_abs_diff": 0.01005
+        },
+        "02": {
+          "left_ear": 0.15713,
+          "right_ear": 0.14238,
+          "ear_diff": 0.01475,
+          "ear_abs_diff": 0.01488
+        },
+        "03": {
+          "left_ear": 0.2639,
+          "right_ear": 0.27242,
+          "ear_diff": -0.00853,
+          "ear_abs_diff": 0.0098
+        },
+        "04": {
+          "left_ear": 0.37225,
+          "right_ear": 0.37358,
+          "ear_diff": -0.00133,
+          "ear_abs_diff": 0.02641
+        },
+        "05": {
+          "left_ear": 0.1629,
+          "right_ear": 0.18398,
+          "ear_diff": -0.02108,
+          "ear_abs_diff": 0.02108
+        },
+        "06": {
+          "left_ear": 0.47834,
+          "right_ear": 0.47399,
+          "ear_diff": 0.00435,
+          "ear_abs_diff": 0.01461
+        },
+        "07": {
+          "left_ear": 0.25131,
+          "right_ear": 0.25654,
+          "ear_diff": -0.00522,
+          "ear_abs_diff": 0.00861
+        },
+        "08": {
+          "left_ear": 0.1721,
+          "right_ear": 0.1745,
+          "ear_diff": -0.0024,
+          "ear_abs_diff": 0.02562
+        },
+        "09": {
+          "left_ear": 0.16128,
+          "right_ear": 0.1717,
+          "ear_diff": -0.01042,
+          "ear_abs_diff": 0.01604
+        },
+        "10": {
+          "left_ear": 0.14307,
+          "right_ear": 0.12773,
+          "ear_diff": 0.01534,
+          "ear_abs_diff": 0.01534
+        },
+        "11": {
+          "left_ear": 0.52784,
+          "right_ear": 0.50158,
+          "ear_diff": 0.02626,
+          "ear_abs_diff": 0.02662
+        },
+        "12": {
+          "left_ear": 0.49524,
+          "right_ear": 0.48613,
+          "ear_diff": 0.00912,
+          "ear_abs_diff": 0.02214
+        }
+      },
+      "by_target_label_abs_diff_mean": {
+        "ALERT": 0.01587,
+        "HIGHLY_DROWSY": 0.01818,
+        "SLIGHTLY_DROWSY": 0.01877
+      }
+    },
+    "derived_rates_check": {
+      "blink_count_vs_rate_pearson": 0.99997,
+      "yawn_count_vs_rate_pearson": 0.999489,
+      "nod_count_vs_rate_pearson": 0.999934,
+      "blink_rate_max_abs_diff_from_formula": 0.0,
+      "yawn_rate_max_abs_diff_from_formula": 0.0
+    },
+    "existing_csv_implied_fps_by_participant": {
+      "01": {
+        "count_min": 897.0,
+        "count_median": 900.0,
+        "count_mean": 899.92,
+        "count_max": 900.0,
+        "implied_fps_median": 30.0,
+        "implied_fps_mean": 30.003
+      },
+      "02": {
+        "count_min": 900.0,
+        "count_median": 900.0,
+        "count_mean": 900.0,
+        "count_max": 900.0,
+        "implied_fps_median": 30.0,
+        "implied_fps_mean": 30.0
+      },
+      "03": {
+        "count_min": 899.0,
+        "count_median": 901.0,
+        "count_mean": 900.52,
+        "count_max": 901.0,
+        "implied_fps_median": 30.033,
+        "implied_fps_mean": 30.017
+      },
+      "04": {
+        "count_min": 751.0,
+        "count_median": 751.0,
+        "count_mean": 799.23,
+        "count_max": 901.0,
+        "implied_fps_median": 25.033,
+        "implied_fps_mean": 26.729
+      },
+      "05": {
+        "count_min": 901.0,
+        "count_median": 901.0,
+        "count_mean": 901.0,
+        "count_max": 901.0,
+        "implied_fps_median": 30.033,
+        "implied_fps_mean": 30.033
+      },
+      "06": {
+        "count_min": 657.0,
+        "count_median": 749.0,
+        "count_mean": 782.77,
+        "count_max": 898.0,
+        "implied_fps_median": 24.967,
+        "implied_fps_mean": 26.139
+      },
+      "07": {
+        "count_min": 886.0,
+        "count_median": 894.0,
+        "count_mean": 896.02,
+        "count_max": 901.0,
+        "implied_fps_median": 29.8,
+        "implied_fps_mean": 29.867
+      },
+      "08": {
+        "count_min": 854.0,
+        "count_median": 901.0,
+        "count_mean": 899.51,
+        "count_max": 901.0,
+        "implied_fps_median": 30.033,
+        "implied_fps_mean": 30.04
+      },
+      "09": {
+        "count_min": 891.0,
+        "count_median": 894.0,
+        "count_mean": 896.21,
+        "count_max": 901.0,
+        "implied_fps_median": 29.8,
+        "implied_fps_mean": 29.876
+      },
+      "10": {
+        "count_min": 901.0,
+        "count_median": 901.0,
+        "count_mean": 901.0,
+        "count_max": 901.0,
+        "implied_fps_median": 30.033,
+        "implied_fps_mean": 30.033
+      },
+      "11": {
+        "count_min": 428.0,
+        "count_median": 452.0,
+        "count_mean": 618.75,
+        "count_max": 899.0,
+        "implied_fps_median": 15.067,
+        "implied_fps_mean": 20.657
+      },
+      "12": {
+        "count_min": 871.0,
+        "count_median": 906.0,
+        "count_mean": 905.17,
+        "count_max": 906.0,
+        "implied_fps_median": 30.2,
+        "implied_fps_mean": 30.202
+      }
+    },
+    "valid_observation_ms_summary": {
+      "min": 27369.0,
+      "p5": 30000.0,
+      "median": 30000.0,
+      "max": 30000.0,
+      "pct_below_29500": 1.14
+    },
+    "missing_face_pct_summary": {
+      "pct_zero": 97.02,
+      "max": 8.223
+    },
+    "window_carryover_counts_in_old_csv": {
+      "max_eye_closure_gt_30000": 425,
+      "active_head_down_gt_30000": 73
+    }
+  },
+  "head_nod_count_vs_rate_pearson": 0.999934,
+  "simulated_coverage_ratio_on_704_windows": {
+    "min": 0.9123,
+    "median": 1.0,
+    "max": 1.0,
+    "pct_exact_1_0": 96.88,
+    "corr_with_missing_face_pct": -0.8716
+  },
+  "schema_counts": {
+    "v1_full": 22,
+    "v1_core": 17,
+    "v2_full": 19,
+    "v2_core": 14
+  },
+  "recommended_sampling_config": {
+    "target_fps": 15.0,
+    "compute_reduction_pct": 47.56,
+    "est_frames_at_15fps": 323398,
+    "frame_step_ms": 66.67,
+    "existing_defaults_modified": false
+  }
+}

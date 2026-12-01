@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SLEEPWATCH AI — Calibration Pilot Acquisition (Experimental)</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="pilot-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="pilot-badge">EXPERIMENTAL PILOT</div>
+        <div>
+          <h1>Calibration Pilot Acquisition &amp; Quality Audit</h1>
+          <p class="subtitle">Isolated Phase 4.1.9 Research Tool &bull; Not Connected to Production Monitoring</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Pilot sections">
+        <button class="nav-btn active" data-tab="acquire">Capture Calibration</button>
+        <button class="nav-btn" data-tab="inventory">Corpus &amp; Exploratory Quality</button>
+      </nav>
+
+      <div id="privacyPill" class="privacy-pill">Raw Video: OFF (Default)</div>
+    </header>
+
+    <div class="disclaimer-banner" role="note">
+      <strong>Research &amp; Non-Medical Notice:</strong> Experimental pilot collection tool ONLY. Calibration is <strong>NOT medically validated</strong>, does NOT tune production thresholds automatically, and stays strictly local on this device.
+    </div>
+
+    <div id="statusBanner" class="banner hidden" role="status"></div>
+
+    <!-- TAB 1: CAPTURE -->
+    <main id="tab-acquire" class="tab-panel active">
+      <div class="pilot-grid">
+        <!-- Left Column: Setup, Protocol Instructions, Privacy -->
+        <section class="card form-card">
+          <div class="card-header">
+            <h2>1. Anonymous Participant &amp; Session Setup</h2>
+            <button id="btnSuggestIds" class="btn btn-secondary btn-sm" type="button">Suggest Next IDs</button>
+          </div>
+
+          <div class="form-grid">
+            <label>
+              Participant ID (Anonymous)
+              <input id="participantId" type="text" value="P001" placeholder="P001" />
+            </label>
+            <label>
+              Session ID
+              <input id="sessionId" type="text" value="S001" placeholder="S001" />
+            </label>
+            <label>
+              Recording ID
+              <input id="recordingId" type="text" value="R001" placeholder="R001" />
+            </label>
+            <label>
+              Pilot Stage
+              <select id="pilotStage">
+                <option value="stage_a_technical" selected>Stage A — Technical Pilot (3–5 subjects)</option>
+                <option value="stage_b_main">Stage B — Main Pilot (Gated after Stage A review)</option>
+              </select>
+            </label>
+            <label>
+              Capture Condition
+              <select id="captureCondition">
+                <option value="neutral_natural_blink" selected>Neutral Calm Gaze (Natural Blink)</option>
+                <option value="neutral_suppressed_blink_control">Control: Suppressed Blink</option>
+                <option value="stress_eyes_closed">Stress Test: Eyes Closed</option>
+                <option value="stress_speaking">Stress Test: Speaking</option>
+                <option value="stress_head_movement">Stress Test: Head Movement</option>
+              </select>
+            </label>
+            <label>
+              Duration (seconds)
+              <input id="targetDuration" type="number" min="5" max="120" step="1" value="30" />
+            </label>
+            <label>
+              Camera Setup ID
+              <input id="cameraSetupId" type="text" value="CAM_LAPTOP_01" />
+            </label>
+            <label>
+              Camera Position
+              <select id="cameraPosition">
+                <option value="laptop_low" selected>Laptop Webcam (Low Angle)</option>
+                <option value="eye_level">External Webcam (Eye Level)</option>
+                <option value="off_axis">Off-Axis Second Monitor</option>
+              </select>
+            </label>
+            <label>
+              Lighting Condition
+              <select id="lightingCondition">
+                <option value="even_daylight" selected>Even Daylight / Desk Lamp</option>
+                <option value="office_overhead">Office Overhead</option>
+                <option value="dim_screen">Dim Evening Screen</option>
+                <option value="side_window">Side Window Asymmetry</option>
+              </select>
+            </label>
+            <label>
+              Glasses Worn
+              <select id="glassesWorn">
+                <option value="none" selected>None</option>
+                <option value="standard">Standard Lenses</option>
+                <option value="anti_reflective">Anti-Reflective Lenses</option>
+              </select>
+            </label>
+            <label>
+              Camera Index
+              <input id="cameraIndex" type="number" min="0" max="10" value="0" />
+            </label>
+            <label>
+              Non-PII Setup Note
+              <input id="setupNotes" type="text" placeholder="Optional hardware note (no names/emails)" />
+            </label>
+          </div>
+
+          <div id="stageBWarning" class="warn-box hidden">
+            <strong>Stage B Hold Gate:</strong> Do not collect Stage B corpus until Stage A technical pilot (3–5 subjects) is reviewed.
+            <label class="checkbox-row">
+              <input id="stageBAck" type="checkbox" /> I confirm Stage A technical review has been completed.
+            </label>
+          </div>
+
+          <div class="privacy-box">
+            <label class="checkbox-row">
+              <input id="recordRawVideo" type="checkbox" />
+              <strong>Opt-In Raw Video Recording</strong> (OFF by default — derived features only)
+            </label>
+            <div id="consentWrap" class="consent-wrap hidden">
+              <p id="consentStatement" class="consent-text"></p>
+              <label class="checkbox-row">
+                <input id="consentConfirmed" type="checkbox" />
+                I confirm participant explicit consent for local raw video storage.
+              </label>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button id="btnStart" class="btn btn-primary" type="button">Start Pilot Recording</button>
+            <button id="btnStop" class="btn btn-danger" type="button" disabled>Stop Safely Anytime</button>
+          </div>
+        </section>
+
+        <!-- Right Column: Live Camera Preview, Instructions, Telemetry -->
+        <section class="card preview-card">
+          <div class="card-header">
+            <h2>2. Participant Protocol &amp; Live Capture</h2>
+            <span id="captureStateChip" class="state-chip">IDLE</span>
+          </div>
+
+          <div class="instructions-box">
+            <h3>Participant Instructions (Please Follow Comfortably)</h3>
+            <ul id="instructionsList"></ul>
+          </div>
+
+          <div class="video-wrap">
+            <img id="videoStream" class="video-stream hidden" alt="Live landmark overlay preview" />
+            <div id="videoPlaceholder" class="video-placeholder">
+              <p>Camera Preview Ready</p>
+              <span>Review participant ID and protocol instructions, then click <strong>Start Pilot Recording</strong>.</span>
+            </div>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="progress-meta">
+              <span>Elapsed: <strong id="elapsedText" class="mono">0.0s / 30.0s</strong></span>
+              <span>Valid Frames: <strong id="validCountText" class="mono">0 / 0</strong></span>
+              <span>FPS: <strong id="fpsText" class="mono">0.0</strong></span>
+            </div>
+            <div class="progress-track">
+              <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-tile"><span>Face</span><strong id="mFace">N/A</strong></div>
+            <div class="metric-tile"><span>Quality</span><strong id="mQuality">idle</strong></div>
+            <div class="metric-tile"><span>EAR (Avg)</span><strong id="mEar" class="mono">--</strong></div>
+            <div class="metric-tile"><span>L / R EAR</span><strong id="mLrEar" class="mono">-- / --</strong></div>
+            <div class="metric-tile"><span>MAR</span><strong id="mMar" class="mono">--</strong></div>
+            <div class="metric-tile"><span>Pose (P/Y/R)</span><strong id="mPose" class="mono">--</strong></div>
+          </div>
+
+          <div id="lastResultBox" class="result-box hidden"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- TAB 2: INVENTORY & ANALYSIS -->
+    <main id="tab-inventory" class="tab-panel">
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Pilot Corpus Inventory &amp; Exploratory Quality Summary</h2>
+            <p class="subtitle">Repeat recordings are grouped per anonymous participant and NEVER treated as independent participants.</p>
+          </div>
+          <button id="btnReanalyze" class="btn btn-primary btn-sm" type="button">Re-Run Exploratory Analysis</button>
+        </div>
+
+        <div class="stage-cards" id="stageSummaryGrid"></div>
+
+        <div class="table-wrap">
+          <table class="pilot-table">
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Participant</th>
+                <th>Stage</th>
+                <th>Condition</th>
+                <th>Setup</th>
+                <th>Status</th>
+                <th>Dur (s)</th>
+                <th>Valid %</th>
+                <th>Face %</th>
+                <th>EAR Med (IQR)</th>
+                <th>Privacy</th>
+              </tr>
+            </thead>
+            <tbody id="recordingsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

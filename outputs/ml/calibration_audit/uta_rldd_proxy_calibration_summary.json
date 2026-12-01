@@ -1,0 +1,236 @@
+{
+  "experiment": "UTA-RLDD Fold1 Opening-Segment Proxy Calibration",
+  "protocol": {
+    "opening_interval_ms": 10000,
+    "target_duration_sec": 10.0,
+    "min_duration_sec": 5.0,
+    "min_samples": 30,
+    "quality_config": {
+      "min_ear": 0.18,
+      "min_single_eye_ear": 0.12,
+      "max_ear": 0.65,
+      "max_mar": 0.15,
+      "max_abs_yaw_deg": 20.0,
+      "max_abs_roll_deg": 20.0,
+      "max_abs_pitch_deg": 35.0,
+      "min_acceptance_ratio": 0.25,
+      "outlier_mad_multiplier": 3.5
+    },
+    "leakage_safeguards": [
+      "No target_label or source_label inspected during frame validation.",
+      "Decoding stops strictly at first_ts + 10_000 ms (no future frames read).",
+      "Evaluation portion (> 10_000 ms) remains strictly disjoint from calibration.",
+      "Failed calibrations retain unavailable/None status without threshold relaxation."
+    ],
+    "caveat": "Opening 10s driving video segment is an unverified proxy, not controlled neutral calibration."
+  },
+  "total_sessions": 36,
+  "total_participants": 12,
+  "state_counts": {
+    "REJECTED": 22,
+    "ACCEPTED": 14
+  },
+  "overall_acceptance_rate": 0.3889,
+  "observational_breakdown_by_source_label": {
+    "Alert": {
+      "total": 12,
+      "accepted": 6,
+      "rejected": 6,
+      "insufficient_data": 0
+    },
+    "Drowsy": {
+      "total": 12,
+      "accepted": 4,
+      "rejected": 8,
+      "insufficient_data": 0
+    },
+    "Low Vigilant": {
+      "total": 12,
+      "accepted": 4,
+      "rejected": 8,
+      "insufficient_data": 0
+    }
+  },
+  "total_frame_rejections_by_reason": {
+    "Eyes closed \u2014 keep both eyes open": 5070,
+    "Look straight at camera (head turned/tilted)": 1109,
+    "Incomplete facial measurements": 137,
+    "Unstable eyes / blink transition": 101,
+    "Out-of-range eye or mouth metric": 41,
+    "Head moving \u2014 hold head steady": 19,
+    "No face detected": 15,
+    "Mouth open \u2014 keep mouth closed": 14,
+    "Unstable mouth movement": 1
+  },
+  "participants": [
+    {
+      "participant_id": "01",
+      "total_sessions": 3,
+      "accepted_sessions": 0,
+      "rejected_sessions": 3,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.0,
+      "mean_accepted_ear": null,
+      "mean_accepted_mar": null,
+      "mean_accepted_pitch": null,
+      "raw_opening_ear_median_across_clips": 0.169,
+      "session_states": "01_0:REJECTED|01_10:REJECTED|01_5:REJECTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open"
+    },
+    {
+      "participant_id": "02",
+      "total_sessions": 3,
+      "accepted_sessions": 0,
+      "rejected_sessions": 3,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.0,
+      "mean_accepted_ear": null,
+      "mean_accepted_mar": null,
+      "mean_accepted_pitch": null,
+      "raw_opening_ear_median_across_clips": 0.1562,
+      "session_states": "02_0:REJECTED|02_10:REJECTED|02_5:REJECTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open"
+    },
+    {
+      "participant_id": "03",
+      "total_sessions": 3,
+      "accepted_sessions": 3,
+      "rejected_sessions": 0,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 1.0,
+      "mean_accepted_ear": 0.311,
+      "mean_accepted_mar": 0.0043,
+      "mean_accepted_pitch": -2.03,
+      "raw_opening_ear_median_across_clips": 0.2944,
+      "session_states": "03_0:ACCEPTED|03_10:ACCEPTED|03_5:ACCEPTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open"
+    },
+    {
+      "participant_id": "04",
+      "total_sessions": 3,
+      "accepted_sessions": 1,
+      "rejected_sessions": 2,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.3333,
+      "mean_accepted_ear": 0.4662,
+      "mean_accepted_mar": 0.0085,
+      "mean_accepted_pitch": -8.54,
+      "raw_opening_ear_median_across_clips": 0.3848,
+      "session_states": "04_0:ACCEPTED|04_10:REJECTED|04_5:REJECTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open|Look straight at camera (head turned/tilted)"
+    },
+    {
+      "participant_id": "05",
+      "total_sessions": 3,
+      "accepted_sessions": 1,
+      "rejected_sessions": 2,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.3333,
+      "mean_accepted_ear": 0.1988,
+      "mean_accepted_mar": 0.0023,
+      "mean_accepted_pitch": -7.79,
+      "raw_opening_ear_median_across_clips": 0.1807,
+      "session_states": "05_0:ACCEPTED|05_10:REJECTED|05_5:REJECTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open|Look straight at camera (head turned/tilted)"
+    },
+    {
+      "participant_id": "06",
+      "total_sessions": 3,
+      "accepted_sessions": 2,
+      "rejected_sessions": 1,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.6667,
+      "mean_accepted_ear": 0.4784,
+      "mean_accepted_mar": 0.0063,
+      "mean_accepted_pitch": -7.93,
+      "raw_opening_ear_median_across_clips": 0.4851,
+      "session_states": "06_0:ACCEPTED|06_10:REJECTED|06_5:ACCEPTED",
+      "top_failure_causes": "Look straight at camera (head turned/tilted)"
+    },
+    {
+      "participant_id": "07",
+      "total_sessions": 3,
+      "accepted_sessions": 1,
+      "rejected_sessions": 2,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.3333,
+      "mean_accepted_ear": 0.5008,
+      "mean_accepted_mar": 0.0111,
+      "mean_accepted_pitch": -13.47,
+      "raw_opening_ear_median_across_clips": 0.2638,
+      "session_states": "07_0:REJECTED|07_10:REJECTED|07_5:ACCEPTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open"
+    },
+    {
+      "participant_id": "08",
+      "total_sessions": 3,
+      "accepted_sessions": 1,
+      "rejected_sessions": 2,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.3333,
+      "mean_accepted_ear": 0.2075,
+      "mean_accepted_mar": 0.0042,
+      "mean_accepted_pitch": 5.14,
+      "raw_opening_ear_median_across_clips": 0.1859,
+      "session_states": "08_0:ACCEPTED|08_10:REJECTED|08_5:REJECTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open"
+    },
+    {
+      "participant_id": "09",
+      "total_sessions": 3,
+      "accepted_sessions": 1,
+      "rejected_sessions": 2,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.3333,
+      "mean_accepted_ear": 0.1824,
+      "mean_accepted_mar": 0.0019,
+      "mean_accepted_pitch": 7.73,
+      "raw_opening_ear_median_across_clips": 0.1736,
+      "session_states": "09_0:REJECTED|09_10:ACCEPTED|09_5:REJECTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open"
+    },
+    {
+      "participant_id": "10",
+      "total_sessions": 3,
+      "accepted_sessions": 0,
+      "rejected_sessions": 3,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.0,
+      "mean_accepted_ear": null,
+      "mean_accepted_mar": null,
+      "mean_accepted_pitch": null,
+      "raw_opening_ear_median_across_clips": 0.1352,
+      "session_states": "10_0:REJECTED|10_10:REJECTED|10_5:REJECTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open"
+    },
+    {
+      "participant_id": "11",
+      "total_sessions": 3,
+      "accepted_sessions": 2,
+      "rejected_sessions": 1,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.6667,
+      "mean_accepted_ear": 0.5782,
+      "mean_accepted_mar": 0.0077,
+      "mean_accepted_pitch": 2.28,
+      "raw_opening_ear_median_across_clips": 0.5648,
+      "session_states": "11_0:ACCEPTED|11_10:ACCEPTED|11_5:REJECTED",
+      "top_failure_causes": "Look straight at camera (head turned/tilted)|No face detected"
+    },
+    {
+      "participant_id": "12",
+      "total_sessions": 3,
+      "accepted_sessions": 2,
+      "rejected_sessions": 1,
+      "insufficient_sessions": 0,
+      "acceptance_rate": 0.6667,
+      "mean_accepted_ear": 0.5365,
+      "mean_accepted_mar": 0.0157,
+      "mean_accepted_pitch": 9.72,
+      "raw_opening_ear_median_across_clips": 0.542,
+      "session_states": "12_0:REJECTED|12_10:ACCEPTED|12_5:ACCEPTED",
+      "top_failure_causes": "Eyes closed \u2014 keep both eyes open|Unstable eyes / blink transition"
+    }
+  ],
+  "elapsed_sec": 90.27
+}
