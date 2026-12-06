@@ -40,6 +40,7 @@ from sleepwatch.ml import (
     ModelArtifactBundle,
     ModelArtifactError,
     ModelOverwriteBlockedError,
+    ResolvedSplitGroups,
     ZeroBlinkDurationImputer,
     assert_disjoint_groups,
     build_feature_vector,
@@ -57,12 +58,15 @@ from sleepwatch.ml import (
     has_saved_model,
     load_manifest_csv,
     load_model_bundle,
+    load_split_assignments,
     map_to_target_label,
     prepare_unbaseline_dataset,
+    resolve_split_evaluation_groups,
     run_grouped_cv_training,
     run_training_pipeline,
     save_manifest_csv,
     save_model_bundle,
+    save_split_assignments,
     validate_dataset_compatibility,
     validate_official_folds,
 )
@@ -1032,6 +1036,538 @@ def test_grouped_cv_training_oof_predictions_and_session_video_aggregation(tmp_p
     too_few_parts_df = df[df["participant_id"].isin(["01", "02", "03"])].copy()
     with pytest.raises(DataSplitError, match="Cannot perform"):
         run_grouped_cv_training(too_few_parts_df, n_splits=5, ml_config=cfg)
+
+
+def test_zero_blink_duration_imputer_legacy_unpickle_and_clone() -> None:
+    import joblib
+    import pickle
+    from sklearn.base import clone
+    from sklearn.pipeline import Pipeline
+
+    # Construct an imputer state matching legacy V1 artifacts serialized before blink_rate_col existed
+    legacy_imputer = ZeroBlinkDurationImputer.__new__(ZeroBlinkDurationImputer)
+    legacy_state = {
+        "feature_names": CORE_TEMPORAL_FEATURE_NAMES,
+        "blink_count_col": "blink_count",
+        "blink_duration_col": "avg_blink_duration_ms",
+        "zero_value": 0.0,
+    }
+    legacy_imputer.__setstate__(legacy_state)
+
+    params = legacy_imputer.get_params()
+    assert params["blink_rate_col"] == "blink_rate_per_min"
+    assert params["blink_count_col"] == "blink_count"
+
+    cloned = clone(legacy_imputer)
+    assert cloned.get_params()["blink_rate_col"] == "blink_rate_per_min"
+
+    # Also test raw pickle state missing blink_rate_col inside a Pipeline
+    class _LegacyPicklerProxy:
+        pass
+
+    sample_df = pd.DataFrame(
+        [
+            {
+                **{name: 0.25 for name in CORE_TEMPORAL_FEATURE_NAMES},
+                "blink_count": 0.0,
+                "blink_rate_per_min": 0.0,
+                "avg_blink_duration_ms": float("nan"),
+            },
+            {
+                **{name: 0.25 for name in CORE_TEMPORAL_FEATURE_NAMES},
+                "blink_count": 3.0,
+                "blink_rate_per_min": 6.0,
+                "avg_blink_duration_ms": 185.0,
+            },
+        ]
+    )
+    transformed = legacy_imputer.transform(sample_df)
+    dur_idx = CORE_TEMPORAL_FEATURE_NAMES.index("avg_blink_duration_ms")
+    assert transformed[0, dur_idx] == pytest.approx(0.0)
+    assert transformed[1, dur_idx] == pytest.approx(185.0)
+
+    # Round-trip pickle preserving attribute set and verify legacy model artifacts on disk if present
+    roundtripped = pickle.loads(pickle.dumps(legacy_imputer))
+    assert roundtripped.get_params()["blink_rate_col"] == "blink_rate_per_min"
+
+    for model_name in ("logistic_regression", "random_forest"):
+        model_path = PROJECT_ROOT / "models" / "ml" / model_name / "model.joblib"
+        if model_path.is_file():
+            loaded_pipe: Pipeline = joblib.load(model_path)
+            step = loaded_pipe.named_steps["zero_blink_imputer"]
+            assert step.get_params()["blink_rate_col"] == "blink_rate_per_min"
+            cloned_pipe = clone(loaded_pipe)
+            assert cloned_pipe is not loaded_pipe
+            preds = loaded_pipe.predict(sample_df)
+            assert len(preds) == 2
+
+
+def test_ml_predictor_single_pass_predict_proba_and_reordered_classes() -> None:
+    class _SpyProbEstimator:
+        classes_ = np.array(["HIGHLY_DROWSY", "ALERT", "SLIGHTLY_DROWSY"])
+
+        def __init__(self, proba_row: list[float]) -> None:
+            self._proba_row = proba_row
+            self.predict_calls = 0
+            self.proba_calls = 0
+
+        def predict(self, _x: pd.DataFrame) -> np.ndarray:
+            self.predict_calls += 1
+            raise AssertionError("predict() must not be called when predict_proba is available")
+
+        def predict_proba(self, _x: pd.DataFrame) -> np.ndarray:
+            self.proba_calls += 1
+            return np.array([self._proba_row], dtype=float)
+
+    class _PredictOnlyEstimator:
+        def __init__(self, label: str = "SLIGHTLY_DROWSY") -> None:
+            self._label = label
+            self.predict_calls = 0
+
+        def predict(self, _x: pd.DataFrame) -> np.ndarray:
+            self.predict_calls += 1
+            return np.array([self._label])
+
+    def _make_bundle(estimator: object, name: str = "spy") -> ModelArtifactBundle:
+        return ModelArtifactBundle(
+            model_name=name,
+            estimator=estimator,
+            feature_schema_version="1.0",
+            feature_names=CORE_TEMPORAL_FEATURE_NAMES,
+            label_mapping={
+                "target_classes": ["ALERT", "SLIGHTLY_DROWSY", "HIGHLY_DROWSY"],
+            },
+            model_metadata={},
+            training_dataset_info={},
+            evaluation_metrics={},
+            artifact_dir=PROJECT_ROOT / "models" / "ml",
+        )
+
+    valid_features = {name: 0.25 for name in CORE_TEMPORAL_FEATURE_NAMES}
+    valid_features["blink_count"] = 2.0
+    valid_features["avg_blink_duration_ms"] = 180.0
+    valid_features["valid_observation_ms"] = 25_000.0
+    valid_features["valid_measurement_count"] = 300.0
+
+    # Reordered classes: [HIGHLY_DROWSY=0.10, ALERT=0.25, SLIGHTLY_DROWSY=0.65]
+    spy_est = _SpyProbEstimator([0.10, 0.25, 0.65])
+    pred = MLPredictor(_make_bundle(spy_est)).predict_from_feature_dict(valid_features)
+    assert spy_est.proba_calls == 1
+    assert spy_est.predict_calls == 0
+    assert pred.sufficient_data is True
+    assert pred.predicted_label == "SLIGHTLY_DROWSY"
+    assert pred.max_probability == pytest.approx(0.65)
+    assert pred.probabilities == {
+        "HIGHLY_DROWSY": 0.10,
+        "ALERT": 0.25,
+        "SLIGHTLY_DROWSY": 0.65,
+    }
+
+    # Tied probabilities resolve identically to sklearn classes_[argmax] (first max in classes_)
+    tie_est = _SpyProbEstimator([0.45, 0.45, 0.10])
+    tie_pred = MLPredictor(_make_bundle(tie_est)).predict_from_feature_dict(valid_features)
+    assert tie_pred.predicted_label == "HIGHLY_DROWSY"
+    assert tie_pred.max_probability == pytest.approx(0.45)
+
+    # Non-finite probability output returns safe UNKNOWN degradation
+    nan_est = _SpyProbEstimator([0.50, float("nan"), 0.50])
+    nan_pred = MLPredictor(_make_bundle(nan_est)).predict_from_feature_dict(valid_features)
+    assert nan_pred.sufficient_data is False
+    assert nan_pred.predicted_label == "UNKNOWN"
+    assert nan_pred.probabilities is None
+    assert nan_pred.max_probability is None
+
+    # Fallback estimator without predict_proba uses predict()
+    fallback_est = _PredictOnlyEstimator("ALERT")
+    fb_pred = MLPredictor(_make_bundle(fallback_est)).predict_from_feature_dict(valid_features)
+    assert fallback_est.predict_calls == 1
+    assert fb_pred.sufficient_data is True
+    assert fb_pred.predicted_label == "ALERT"
+    assert fb_pred.probabilities is None
+    assert fb_pred.max_probability is None
+
+
+def test_split_loader_supports_held_out_and_cv_folds_and_rejects_invalid_schemas(
+    tmp_path: Path,
+) -> None:
+    # 1. Held-out split schema
+    held_out_path = tmp_path / "held_out.json"
+    held_out_path.write_text(
+        json.dumps(
+            {
+                "group_col": "participant_id",
+                "train_groups": ["P01", "P02"],
+                "test_groups": ["P03", "P04"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    resolved_ho = load_split_assignments(held_out_path)
+    assert isinstance(resolved_ho, ResolvedSplitGroups)
+    assert resolved_ho.split_format == "held_out_split"
+    assert resolved_ho.test_groups == ("P03", "P04")
+    assert resolved_ho.train_groups == ("P01", "P02")
+    assert resolved_ho.fold_index is None
+
+    with pytest.raises(DataSplitError, match="--fold is only supported"):
+        load_split_assignments(held_out_path, fold_index=1)
+
+    # 2. CV fold assignment schema (synthetic + real Fold1 file)
+    cv_path = tmp_path / "cv_folds.json"
+    cv_path.write_text(
+        json.dumps(
+            {
+                "n_splits": 2,
+                "group_col": "participant_id",
+                "folds": [
+                    {
+                        "fold_index": 1,
+                        "train_participants": ["P03", "P04"],
+                        "val_participants": ["P01", "P02"],
+                    },
+                    {
+                        "fold_index": 2,
+                        "train_participants": ["P01", "P02"],
+                        "val_participants": ["P03", "P04"],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    resolved_cv_all = load_split_assignments(cv_path)
+    assert resolved_cv_all.split_format == "cv_folds"
+    assert resolved_cv_all.fold_index is None
+    assert resolved_cv_all.n_folds == 2
+    assert resolved_cv_all.test_groups == ("P01", "P02", "P03", "P04")
+
+    resolved_cv_f1 = load_split_assignments(cv_path, fold_index=1)
+    assert resolved_cv_f1.fold_index == 1
+    assert resolved_cv_f1.test_groups == ("P01", "P02")
+    assert resolved_cv_f1.train_groups == ("P03", "P04")
+
+    real_cv = PROJECT_ROOT / "outputs" / "ml" / "fold1_cv_split_assignments.json"
+    if real_cv.is_file():
+        real_all = load_split_assignments(real_cv)
+        assert real_all.n_folds == 5
+        assert len(real_all.test_groups) == 12
+        real_f1 = load_split_assignments(real_cv, fold_index=1)
+        assert real_f1.test_groups == ("04", "06", "11")
+
+    # 3. Invalid schema cases must fail explicitly without random fallback
+    with pytest.raises(DataSplitError, match="not found"):
+        load_split_assignments(tmp_path / "missing.json")
+
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text("{not-valid-json", encoding="utf-8")
+    with pytest.raises(DataSplitError, match="Invalid JSON syntax"):
+        load_split_assignments(bad_json)
+
+    for bad_payload in (
+        {},
+        {"test_groups": [], "group_col": "participant_id"},
+        {"test_groups": ["P01"], "train_groups": ["P01"]},
+        {"folds": [], "group_col": "participant_id"},
+        {"folds": [{"fold_index": 1, "val_participants": ["P01"], "train_participants": ["P01"]}]},
+        {"folds": [{"fold_index": 1, "val_participants": ["P01"]}, {"fold_index": 1, "val_participants": ["P02"]}]},
+        {"folds": [{"fold_index": 1, "val_participants": ["P01"]}], "test_groups": ["P02"]},
+    ):
+        with pytest.raises(DataSplitError):
+            resolve_split_evaluation_groups(bad_payload)
+
+    with pytest.raises(DataSplitError, match="not found"):
+        load_split_assignments(cv_path, fold_index=99)
+
+
+def test_evaluate_and_compare_clis_with_cv_and_heldout_splits(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib.util
+    import sys
+
+    df = _synthetic_feature_dataframe(seed=31)
+    features_csv = tmp_path / "features.csv"
+    df.to_csv(features_csv, index=False)
+
+    cfg = MLConfig(
+        models_dir=tmp_path / "models",
+        outputs_dir=tmp_path / "train_outputs",
+    )
+    train_res = run_training_pipeline(df, dataset_version="cli_test", ml_config=cfg)
+
+    held_out_json = train_res.split_assignments_path
+    cv_split_json = tmp_path / "cv_split.json"
+    cv_split_json.write_text(
+        json.dumps(
+            {
+                "n_splits": 2,
+                "group_col": "participant_id",
+                "folds": [
+                    {
+                        "fold_index": 1,
+                        "train_participants": ["P01", "P02", "P03", "P04", "P05"],
+                        "val_participants": ["P06", "P07", "P08", "P09", "P10"],
+                    },
+                    {
+                        "fold_index": 2,
+                        "train_participants": ["P06", "P07", "P08", "P09", "P10"],
+                        "val_participants": ["P01", "P02", "P03", "P04", "P05"],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    invalid_split_json = tmp_path / "invalid_split.json"
+    invalid_split_json.write_text(json.dumps({"unexpected_key": [1, 2, 3]}), encoding="utf-8")
+
+    def _load_script(name: str):
+        script_path = PROJECT_ROOT / "scripts" / f"{name}.py"
+        spec = importlib.util.spec_from_file_location(f"test_script_{name}", script_path)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    eval_mod = _load_script("evaluate_ml")
+    comp_mod = _load_script("compare_classifiers")
+    cli_outputs = tmp_path / "cli_outputs"
+    monkeypatch.setattr(eval_mod, "ML_MODELS_DIR", cfg.models_dir)
+    monkeypatch.setattr(eval_mod, "ML_OUTPUTS_DIR", cli_outputs)
+    monkeypatch.setattr(comp_mod, "ML_MODELS_DIR", cfg.models_dir)
+    monkeypatch.setattr(comp_mod, "ML_OUTPUTS_DIR", cli_outputs)
+
+    # Held-out format
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evaluate_ml.py",
+            "--model-name",
+            "random_forest",
+            "--features-csv",
+            str(features_csv),
+            "--split-json",
+            str(held_out_json),
+            "--report-name",
+            "eval_heldout",
+        ],
+    )
+    assert eval_mod.main() == 0
+    assert (cli_outputs / "eval_heldout.json").is_file()
+
+    # CV folds format with explicit --fold
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evaluate_ml.py",
+            "--model-name",
+            "random_forest",
+            "--features-csv",
+            str(features_csv),
+            "--split-json",
+            str(cv_split_json),
+            "--fold",
+            "1",
+            "--report-name",
+            "eval_cv_fold1",
+        ],
+    )
+    assert eval_mod.main() == 0
+    ev_payload = json.loads((cli_outputs / "eval_cv_fold1.json").read_text(encoding="utf-8"))
+    assert ev_payload["split_metadata"]["split_format"] == "cv_folds"
+    assert ev_payload["split_metadata"]["fold_index"] == 1
+
+    # compare_classifiers on CV folds format (all folds)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "compare_classifiers.py",
+            "--model-name",
+            "random_forest",
+            "--features-csv",
+            str(features_csv),
+            "--split-json",
+            str(cv_split_json),
+            "--output-name",
+            "comp_cv.json",
+        ],
+    )
+    assert comp_mod.main() == 0
+    assert (cli_outputs / "comp_cv.json").is_file()
+
+    # Invalid split JSON fails cleanly without inventing a fallback split or output
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "evaluate_ml.py",
+            "--model-name",
+            "random_forest",
+            "--features-csv",
+            str(features_csv),
+            "--split-json",
+            str(invalid_split_json),
+            "--report-name",
+            "should_not_exist",
+        ],
+    )
+    assert eval_mod.main() == 1
+    assert not (cli_outputs / "should_not_exist.json").exists()
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "compare_classifiers.py",
+            "--model-name",
+            "random_forest",
+            "--features-csv",
+            str(features_csv),
+            "--split-json",
+            str(invalid_split_json),
+            "--output-name",
+            "comp_should_not_exist.json",
+        ],
+    )
+    assert comp_mod.main() == 1
+    assert not (cli_outputs / "comp_should_not_exist.json").exists()
+
+
+def test_video_aggregation_majority_vote_tie_handling() -> None:
+    target_names = ("ALERT", "SLIGHTLY_DROWSY", "HIGHLY_DROWSY")
+    # Video A: 2 ALERT vs 2 HIGHLY_DROWSY votes (tied majority vote -> target_names order selects ALERT),
+    # while mean_prob favors HIGHLY_DROWSY (0.60 vs 0.30).
+    # Video B: 2 SLIGHTLY_DROWSY vs 2 HIGHLY_DROWSY votes (tied majority vote -> selects SLIGHTLY_DROWSY),
+    # while mean_prob favors HIGHLY_DROWSY (0.55 vs 0.35).
+    oof_df = pd.DataFrame(
+        [
+            {
+                "session_id": "vid_A",
+                "participant_id": "P01",
+                "target_label": "HIGHLY_DROWSY",
+                "pred": "ALERT",
+                "p_alert": 0.55,
+                "p_slightly": 0.10,
+                "p_highly": 0.35,
+            },
+            {
+                "session_id": "vid_A",
+                "participant_id": "P01",
+                "target_label": "HIGHLY_DROWSY",
+                "pred": "ALERT",
+                "p_alert": 0.45,
+                "p_slightly": 0.10,
+                "p_highly": 0.45,
+            },
+            {
+                "session_id": "vid_A",
+                "participant_id": "P01",
+                "target_label": "HIGHLY_DROWSY",
+                "pred": "HIGHLY_DROWSY",
+                "p_alert": 0.10,
+                "p_slightly": 0.10,
+                "p_highly": 0.80,
+            },
+            {
+                "session_id": "vid_A",
+                "participant_id": "P01",
+                "target_label": "HIGHLY_DROWSY",
+                "pred": "HIGHLY_DROWSY",
+                "p_alert": 0.10,
+                "p_slightly": 0.10,
+                "p_highly": 0.80,
+            },
+            {
+                "session_id": "vid_B",
+                "participant_id": "P02",
+                "target_label": "HIGHLY_DROWSY",
+                "pred": "SLIGHTLY_DROWSY",
+                "p_alert": 0.10,
+                "p_slightly": 0.55,
+                "p_highly": 0.35,
+            },
+            {
+                "session_id": "vid_B",
+                "participant_id": "P02",
+                "target_label": "HIGHLY_DROWSY",
+                "pred": "SLIGHTLY_DROWSY",
+                "p_alert": 0.10,
+                "p_slightly": 0.45,
+                "p_highly": 0.45,
+            },
+            {
+                "session_id": "vid_B",
+                "participant_id": "P02",
+                "target_label": "HIGHLY_DROWSY",
+                "pred": "HIGHLY_DROWSY",
+                "p_alert": 0.10,
+                "p_slightly": 0.20,
+                "p_highly": 0.70,
+            },
+            {
+                "session_id": "vid_B",
+                "participant_id": "P02",
+                "target_label": "HIGHLY_DROWSY",
+                "pred": "HIGHLY_DROWSY",
+                "p_alert": 0.10,
+                "p_slightly": 0.20,
+                "p_highly": 0.70,
+            },
+            {
+                "session_id": "vid_C",
+                "participant_id": "P03",
+                "target_label": "ALERT",
+                "pred": "ALERT",
+                "p_alert": 0.80,
+                "p_slightly": 0.10,
+                "p_highly": 0.10,
+            },
+            {
+                "session_id": "vid_D",
+                "participant_id": "P04",
+                "target_label": "SLIGHTLY_DROWSY",
+                "pred": "SLIGHTLY_DROWSY",
+                "p_alert": 0.15,
+                "p_slightly": 0.75,
+                "p_highly": 0.10,
+            },
+        ]
+    )
+
+    primary_ev, majority_ev, vid_df = evaluate_oof_video_aggregation(
+        model_name="tie_test",
+        oof_df=oof_df,
+        target_names=target_names,
+        prob_cols_by_class={
+            "ALERT": "p_alert",
+            "SLIGHTLY_DROWSY": "p_slightly",
+            "HIGHLY_DROWSY": "p_highly",
+        },
+        pred_col="pred",
+        video_col="session_id",
+    )
+
+    assert majority_ev is not None
+    assert list(vid_df["pred_mean_prob"]) == [
+        "HIGHLY_DROWSY",
+        "HIGHLY_DROWSY",
+        "ALERT",
+        "SLIGHTLY_DROWSY",
+    ]
+    assert primary_ev.accuracy == pytest.approx(1.0)
+    # Current majority-vote rule deterministically picks earliest tie candidate in target_names order
+    assert list(vid_df["pred_majority_vote"]) == [
+        "ALERT",
+        "SLIGHTLY_DROWSY",
+        "ALERT",
+        "SLIGHTLY_DROWSY",
+    ]
+    assert majority_ev.accuracy == pytest.approx(0.5)
+
 
 
 

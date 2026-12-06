@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from pathlib import Path
 
 # Project directory paths
@@ -325,6 +326,7 @@ class DashboardConfig:
     sessions_dir: Path = SESSIONS_DIR
     stream_max_fps: float = 15.0
     sample_log_interval_ms: int = 1_000
+    ml_inference_interval_ms: int = 1_000
     max_timeline_points: int = 3_600
     max_live_chart_points: int = 180
     max_alert_events: int = 200
@@ -337,6 +339,122 @@ class DashboardConfig:
             raise ValueError("stream_max_fps must be > 0.")
         if self.sample_log_interval_ms <= 0 or self.max_timeline_points < 10:
             raise ValueError("sample_log_interval_ms must be > 0 and max_timeline_points >= 10.")
+        if self.ml_inference_interval_ms < 0:
+            raise ValueError(
+                f"ml_inference_interval_ms must be >= 0, got {self.ml_inference_interval_ms}."
+            )
+
+
+VALID_AUDIO_FAILURE_MODES: frozenset[str] = frozenset({"degrade", "raise"})
+
+
+def validate_audio_volume(value: float, name: str = "volume") -> float:
+    """Validate and return an audio volume scalar in ``[0.0, 1.0]``."""
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a float in [0.0, 1.0], got bool {value!r}.")
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a float in [0.0, 1.0], got {value!r}.") from exc
+    if not math.isfinite(numeric) or not 0.0 <= numeric <= 1.0:
+        raise ValueError(f"{name} must be finite and between 0.0 and 1.0, got {value!r}.")
+    return numeric
+
+
+def validate_non_negative_ms(value: int, name: str = "interval_ms") -> int:
+    """Validate and return a non-negative integer duration in milliseconds."""
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a non-negative int, got bool {value!r}.")
+    try:
+        numeric = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a non-negative int, got {value!r}.") from exc
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError(f"{name} must be an integer millisecond value, got {value!r}.")
+    if numeric < 0:
+        raise ValueError(f"{name} must be >= 0 ms, got {numeric}.")
+    return numeric
+
+
+@dataclass(frozen=True)
+class AudioConfig:
+    """Configuration for Phase 7 Smart Audio Alert Engine & AlertStateManager.
+
+    Audio alerts are disabled by default (``audio_enabled=False``) until Phase 7.2
+    integration and validation are completed.
+    """
+
+    audio_enabled: bool = False
+    muted: bool = False
+    speech_enabled: bool = False
+    warning_volume: float = 0.6
+    critical_volume: float = 0.9
+    warning_cooldown_ms: int = 8_000
+    critical_cooldown_ms: int = 2_000
+    critical_repeat_interval_ms: int = 3_000
+    speech_cooldown_ms: int = 12_000
+    speech_voice: str | None = None
+    device_failure_mode: str = "degrade"
+    warning_sound_path: Path | None = None
+    critical_sound_path: Path | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.audio_enabled, bool):
+            raise ValueError(f"audio_enabled must be a bool, got {self.audio_enabled!r}.")
+        if not isinstance(self.muted, bool):
+            raise ValueError(f"muted must be a bool, got {self.muted!r}.")
+        if not isinstance(self.speech_enabled, bool):
+            raise ValueError(f"speech_enabled must be a bool, got {self.speech_enabled!r}.")
+
+        object.__setattr__(
+            self,
+            "warning_volume",
+            validate_audio_volume(self.warning_volume, "warning_volume"),
+        )
+        object.__setattr__(
+            self,
+            "critical_volume",
+            validate_audio_volume(self.critical_volume, "critical_volume"),
+        )
+        object.__setattr__(
+            self,
+            "warning_cooldown_ms",
+            validate_non_negative_ms(self.warning_cooldown_ms, "warning_cooldown_ms"),
+        )
+        object.__setattr__(
+            self,
+            "critical_cooldown_ms",
+            validate_non_negative_ms(self.critical_cooldown_ms, "critical_cooldown_ms"),
+        )
+        object.__setattr__(
+            self,
+            "critical_repeat_interval_ms",
+            validate_non_negative_ms(
+                self.critical_repeat_interval_ms, "critical_repeat_interval_ms"
+            ),
+        )
+        object.__setattr__(
+            self,
+            "speech_cooldown_ms",
+            validate_non_negative_ms(self.speech_cooldown_ms, "speech_cooldown_ms"),
+        )
+        if self.speech_voice is not None:
+            if not isinstance(self.speech_voice, str) or not self.speech_voice.strip():
+                raise ValueError("speech_voice must be a non-empty string or None.")
+            object.__setattr__(self, "speech_voice", self.speech_voice.strip())
+
+        normalized_mode = str(self.device_failure_mode).strip().lower()
+        object.__setattr__(self, "device_failure_mode", normalized_mode)
+        if normalized_mode not in VALID_AUDIO_FAILURE_MODES:
+            raise ValueError(
+                f"device_failure_mode must be one of {sorted(VALID_AUDIO_FAILURE_MODES)}, "
+                f"got {self.device_failure_mode!r}."
+            )
+
+        if self.warning_sound_path is not None:
+            object.__setattr__(self, "warning_sound_path", Path(self.warning_sound_path))
+        if self.critical_sound_path is not None:
+            object.__setattr__(self, "critical_sound_path", Path(self.critical_sound_path))
 
 
 @dataclass(frozen=True)
@@ -353,4 +471,5 @@ class SleepWatchConfig:
     temporal: TemporalConfig = field(default_factory=TemporalConfig)
     ml: MLConfig = field(default_factory=MLConfig)
     dashboard: DashboardConfig = field(default_factory=DashboardConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
     display_blendshapes: tuple[str, ...] = DEFAULT_DISPLAY_BLENDSHAPES

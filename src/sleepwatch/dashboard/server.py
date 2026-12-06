@@ -130,6 +130,9 @@ def _make_handler_class(
             if path == "/api/settings":
                 self._send_json(HTTPStatus.OK, service.get_settings_snapshot())
                 return
+            if path == "/api/audio":
+                self._send_json(HTTPStatus.OK, service.get_audio_status())
+                return
             if path == "/api/stream":
                 self._serve_mjpeg_stream()
                 return
@@ -231,6 +234,78 @@ def _make_handler_class(
                     self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/audio/settings":
+                allowed = {
+                    "audio_enabled",
+                    "muted",
+                    "warning_volume",
+                    "critical_volume",
+                    "speech_enabled",
+                    "speech_cooldown_ms",
+                    "speech_voice",
+                }
+                unknown_keys = sorted(set(body.keys()) - allowed)
+                if unknown_keys:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": f"Unsupported or locked field(s): {', '.join(unknown_keys)}"},
+                    )
+                    return
+                if not body:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Provide at least one audio setting field."},
+                    )
+                    return
+                if any(val is None and key != "speech_voice" for key, val in body.items()):
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Audio setting values cannot be null."},
+                    )
+                    return
+                try:
+                    updated_audio = service.update_audio_settings(
+                        audio_enabled=body.get("audio_enabled"),
+                        muted=body.get("muted"),
+                        warning_volume=body.get("warning_volume"),
+                        critical_volume=body.get("critical_volume"),
+                        speech_enabled=body.get("speech_enabled"),
+                        speech_cooldown_ms=body.get("speech_cooldown_ms"),
+                        speech_voice=body.get("speech_voice"),
+                        update_speech_voice=("speech_voice" in body),
+                    )
+                    self._send_json(HTTPStatus.OK, updated_audio)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/audio/mute":
+                unknown_keys = sorted(set(body.keys()) - {"muted"})
+                if unknown_keys:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": f"Unsupported field(s): {', '.join(unknown_keys)}"},
+                    )
+                    return
+                target_muted = True if "muted" not in body else body["muted"]
+                try:
+                    updated_audio = service.set_audio_muted(target_muted)
+                    self._send_json(HTTPStatus.OK, updated_audio)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/audio/unmute":
+                if body:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Unsupported request body field(s) for /api/audio/unmute."},
+                    )
+                    return
+                updated_audio = service.set_audio_muted(False)
+                self._send_json(HTTPStatus.OK, updated_audio)
                 return
 
             if path == "/api/cameras/probe":

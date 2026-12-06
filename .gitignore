@@ -126,3 +126,10 @@ outputs/ml/phase4_results_audit.md
 outputs/ml/phase4_6_generalization_audit/generalization_audit.md
 outputs/ml/phase4_7_calibration_protocol/phase4_7_summary.md
 outputs/ml/phase4_7_calibration_protocol/implementation_readiness_checklist.md
+outputs/ml/phase4_2_v2_2/evaluation_results.json
+outputs/ml/phase4_2_v2_2/fold_and_participant_metrics.csv
+outputs/ml/phase4_2_v2_2/oof_video_config_*.csv
+outputs/ml/phase4_2_v2_2/oof_window_config_*.csv
+outputs/ml/phase4_2_v2_2/reproducibility_hashes.json
+outputs/ml/phase4_2_v2_2/uta_rldd_features_v2_2_candidates.csv
+outputs/ml/phase4_2_v2_2/uta_rldd_features_v2_2_candidates.metadata.json

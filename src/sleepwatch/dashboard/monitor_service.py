@@ -12,6 +12,13 @@ from typing import Any, Callable
 import cv2
 import numpy as np
 
+from sleepwatch.audio import (
+    AlertStateManager,
+    AudioBackend,
+    AudioEngine,
+    DEFAULT_SPEECH_UNAVAILABLE_REASON,
+    SpeechAnnouncer,
+)
 from sleepwatch.calibration import CalibrationBaseline, CalibrationError, CalibrationState, load_calibration
 from sleepwatch.classification import AlertnessState
 from sleepwatch.config import (
@@ -20,6 +27,8 @@ from sleepwatch.config import (
     ML_MODELS_DIR,
     SleepWatchConfig,
     VideoConfig,
+    validate_audio_volume,
+    validate_non_negative_ms,
 )
 from sleepwatch.dashboard.session_store import (
     NON_MEDICAL_NOTICE,
@@ -137,8 +146,21 @@ class MonitoringService:
         video_factory: Callable[[int], Any] | None = None,
         landmarker_factory: Callable[[Any], Any] | None = None,
         capture_probe_factory: Callable[[int], Any] | None = None,
+        ml_inference_interval_ms: int | None = None,
+        alert_manager: AlertStateManager | None = None,
+        audio_backend: AudioBackend | None = None,
+        speech_announcer: SpeechAnnouncer | None = None,
     ) -> None:
         self.config = config or SleepWatchConfig()
+        interval_ms = (
+            self.config.dashboard.ml_inference_interval_ms
+            if ml_inference_interval_ms is None
+            else int(ml_inference_interval_ms)
+        )
+        if isinstance(ml_inference_interval_ms, bool) or interval_ms < 0:
+            raise ValueError(
+                f"ml_inference_interval_ms must be >= 0, got {ml_inference_interval_ms!r}."
+            )
         self.session_store = session_store or SessionStore(self.config.dashboard.sessions_dir)
         self.calibration_path = Path(calibration_path)
         self.ml_models_dir = Path(ml_models_dir)
@@ -148,6 +170,7 @@ class MonitoringService:
         self._capture_probe_factory = capture_probe_factory or cv2.VideoCapture
 
         self._lifecycle_lock = threading.Lock()
+        self._audio_control_lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._calib_lock = threading.Lock()
         self._calib_cache_key: tuple[bool, int | None, int | None] | None = None
@@ -162,6 +185,7 @@ class MonitoringService:
             else DEFAULT_CAMERA_INDEX
         )
         self._ml_enabled: bool = False
+        self._ml_inference_interval_ms: int = interval_ms
         self._selected_ml_model: str | None = None
         self._available_ml_models: list[str] = discover_available_ml_models(
             self.ml_models_dir,
@@ -171,6 +195,8 @@ class MonitoringService:
             self._selected_ml_model = self._available_ml_models[0]
 
         # Live runtime state
+        self._last_ml_inference_ts: int | None = None
+        self._last_ml_prediction: MLPredictionResult | None = None
         self._status: str = "IDLE"  # IDLE | STARTING | MONITORING | STOPPING | ERROR
         self._camera_connected: bool = False
         self._last_error: str | None = None
@@ -187,6 +213,16 @@ class MonitoringService:
         self._live_alerts: deque[dict[str, Any]] = deque(
             maxlen=self.config.dashboard.max_alert_events
         )
+
+        # Standalone rule-driven audio manager (initialized once cleanly across restarts)
+        self._owns_alert_manager = alert_manager is None
+        self._alert_manager: AlertStateManager = alert_manager or AlertStateManager(
+            config=self.config.audio,
+            engine=AudioEngine(config=self.config.audio, backend=audio_backend),
+            speech_announcer=speech_announcer,
+            owns_engine=True,
+        )
+        self._audio_error: str | None = None
 
     @staticmethod
     def _empty_metrics_snapshot() -> dict[str, Any]:
@@ -223,16 +259,25 @@ class MonitoringService:
             "ml_prediction": None,
         }
 
+    def _reset_ml_throttle_state_locked(self) -> None:
+        """Reset cached ML throttle timestamps and predictions (caller holds _state_lock)."""
+        self._last_ml_inference_ts = None
+        self._last_ml_prediction = None
+
     def refresh_ml_availability(self) -> list[str]:
         """Re-scan ``models/ml/`` for valid ML artifacts."""
         models = discover_available_ml_models(self.ml_models_dir, ml_config=self.config.ml)
         with self._state_lock:
+            prev_model = self._selected_ml_model
             self._available_ml_models = models
             if not models:
                 self._ml_enabled = False
                 self._selected_ml_model = None
+                self._reset_ml_throttle_state_locked()
             elif self._selected_ml_model not in models:
                 self._selected_ml_model = models[0]
+            if self._selected_ml_model != prev_model:
+                self._reset_ml_throttle_state_locked()
         return models
 
     def update_settings(
@@ -240,6 +285,7 @@ class MonitoringService:
         camera_index: int | None = None,
         ml_enabled: bool | None = None,
         ml_model_name: str | None = None,
+        ml_inference_interval_ms: int | None = None,
     ) -> dict[str, Any]:
         """Update dashboard settings when idle without altering Phase 2/3 thresholds."""
         with self._lifecycle_lock:
@@ -255,19 +301,40 @@ class MonitoringService:
                     raise ValueError(f"camera_index must be >= 0, got {camera_index!r}.")
                 self._camera_index = int(camera_index)
 
-            if ml_model_name is not None:
-                if ml_model_name not in available:
+            if ml_inference_interval_ms is not None:
+                if isinstance(ml_inference_interval_ms, bool) or int(ml_inference_interval_ms) < 0:
                     raise ValueError(
-                        f"Requested ML model {ml_model_name!r} is not available under {self.ml_models_dir}."
+                        f"ml_inference_interval_ms must be >= 0, got {ml_inference_interval_ms!r}."
                     )
-                self._selected_ml_model = ml_model_name
 
-            if ml_enabled is not None:
-                if ml_enabled and not available:
-                    raise ValueError(
-                        "ML mode is unavailable: no compatible trained model found in models/ml/."
-                    )
-                self._ml_enabled = bool(ml_enabled)
+            with self._state_lock:
+                reset_throttle = False
+                if ml_model_name is not None:
+                    if ml_model_name not in available:
+                        raise ValueError(
+                            f"Requested ML model {ml_model_name!r} is not available under {self.ml_models_dir}."
+                        )
+                    if ml_model_name != self._selected_ml_model:
+                        reset_throttle = True
+                    self._selected_ml_model = ml_model_name
+
+                if ml_enabled is not None:
+                    if ml_enabled and not available:
+                        raise ValueError(
+                            "ML mode is unavailable: no compatible trained model found in models/ml/."
+                        )
+                    if bool(ml_enabled) != self._ml_enabled:
+                        reset_throttle = True
+                    self._ml_enabled = bool(ml_enabled)
+
+                if ml_inference_interval_ms is not None:
+                    new_interval = int(ml_inference_interval_ms)
+                    if new_interval != self._ml_inference_interval_ms:
+                        reset_throttle = True
+                    self._ml_inference_interval_ms = new_interval
+
+                if reset_throttle:
+                    self._reset_ml_throttle_state_locked()
 
             return self.get_settings_snapshot()
 
@@ -315,6 +382,7 @@ class MonitoringService:
             available = list(self._available_ml_models)
             ml_enabled = self._ml_enabled and bool(available)
             selected_model = self._selected_ml_model if available else None
+            ml_interval_ms = self._ml_inference_interval_ms
 
         return {
             "camera_index": self._camera_index,
@@ -325,6 +393,7 @@ class MonitoringService:
             "available_ml_models": available,
             "ml_enabled": ml_enabled,
             "selected_ml_model": selected_model,
+            "ml_inference_interval_ms": ml_interval_ms,
             "ml_status_message": (
                 f"Ready ({selected_model})"
                 if available
@@ -340,6 +409,7 @@ class MonitoringService:
                 "EAR, MAR, PERCLOS, calibration, and rule thresholds are fixed by "
                 "Phase 2/3 modules and cannot be altered silently by UI settings."
             ),
+            "audio": self.get_audio_status(),
         }
 
     def get_state_snapshot(self) -> dict[str, Any]:
@@ -351,7 +421,7 @@ class MonitoringService:
                 if (self._ml_enabled and self._selected_ml_model)
                 else "RULE_BASED"
             )
-            return {
+            snapshot = {
                 "app_name": "SLEEPWATCH AI",
                 "status": self._status,
                 "camera_connected": self._camera_connected,
@@ -371,6 +441,181 @@ class MonitoringService:
                 "non_medical_disclaimer": NON_MEDICAL_NOTICE,
                 "privacy_notice": "Local processing only — raw video is never uploaded or saved.",
             }
+        snapshot["audio"] = self.get_audio_status()
+        return snapshot
+
+    @property
+    def alert_manager(self) -> AlertStateManager:
+        """Return the rule-driven audio alert manager instance."""
+        return self._alert_manager
+
+    @staticmethod
+    def _sanitize_audio_error(raw: str | None) -> str | None:
+        if not raw:
+            return None
+        # Strip Windows/POSIX path tokens so internal paths are never exposed over HTTP
+        cleaned_parts: list[str] = []
+        for token in str(raw).split():
+            if token.startswith(("/", "~/", ".\\")) or (":\\" in token) or ("\\\\" in token):
+                cleaned_parts.append("[path]")
+            else:
+                cleaned_parts.append(token)
+        return " ".join(cleaned_parts)
+
+    def get_audio_status(self) -> dict[str, Any]:
+        """Return thread-safe, path-free JSON snapshot of audio alert status and settings."""
+        with self._audio_control_lock:
+            mgr_status = self._alert_manager.get_status()
+            eng_status = self._alert_manager.engine.get_status()
+            safe_error = self._sanitize_audio_error(self._audio_error or eng_status.last_error)
+
+        if not eng_status.device_available:
+            device_msg = "Audio output device unavailable — visual alerts continue normally."
+        elif eng_status.degraded:
+            device_msg = f"Audio output degraded ({safe_error or 'playback error'})."
+        else:
+            device_msg = "Audio output device ready."
+
+        if not mgr_status.speech_available:
+            speech_msg = DEFAULT_SPEECH_UNAVAILABLE_REASON
+        elif eng_status.speech_degraded:
+            safe_speech_err = self._sanitize_audio_error(eng_status.speech_error) or "synthesis error"
+            speech_msg = f"Offline speech degraded ({safe_speech_err}); tones remain active."
+        elif mgr_status.speech_enabled:
+            active_voice = mgr_status.speech_voice or (
+                mgr_status.available_voices[0] if mgr_status.available_voices else "Default"
+            )
+            speech_msg = f"Offline speech announcements active ({active_voice})."
+        else:
+            speech_msg = f"Offline speech ready ({len(mgr_status.available_voices)} voice(s) installed; disabled by default)."
+
+        return {
+            "audio_enabled": mgr_status.audio_enabled,
+            "muted": mgr_status.muted,
+            "alert_state": mgr_status.alert_state.value,
+            "target_level": mgr_status.target_level.value,
+            "detection_state": mgr_status.detection_state.value,
+            "camera_connected": mgr_status.camera_connected,
+            "device_available": eng_status.device_available,
+            "device_status_message": device_msg,
+            "degraded": eng_status.degraded,
+            "worker_alive": eng_status.worker_alive,
+            "active_phase": eng_status.active_phase,
+            "warning_volume": round(mgr_status.warning_volume, 4),
+            "critical_volume": round(mgr_status.critical_volume, 4),
+            "warning_volume_pct": int(round(mgr_status.warning_volume * 100)),
+            "critical_volume_pct": int(round(mgr_status.critical_volume * 100)),
+            "speech_enabled": mgr_status.speech_enabled,
+            "speech_available": mgr_status.speech_available,
+            "speech_degraded": eng_status.speech_degraded,
+            "speech_cooldown_ms": mgr_status.speech_cooldown_ms,
+            "speech_voice": mgr_status.speech_voice,
+            "available_voices": list(mgr_status.available_voices),
+            "speech_play_count": eng_status.speech_play_count,
+            "speech_status_message": speech_msg,
+            "audio_error": safe_error,
+        }
+
+    def update_audio_settings(
+        self,
+        *,
+        audio_enabled: bool | None = None,
+        muted: bool | None = None,
+        warning_volume: float | None = None,
+        critical_volume: float | None = None,
+        speech_enabled: bool | None = None,
+        speech_cooldown_ms: int | None = None,
+        speech_voice: str | None = None,
+        update_speech_voice: bool = False,
+    ) -> dict[str, Any]:
+        """Atomically validate and apply live audio/speech settings without restarting monitoring."""
+        # Atomic validation BEFORE mutating any state
+        validated_enabled: bool | None = None
+        validated_muted: bool | None = None
+        validated_warn: float | None = None
+        validated_crit: float | None = None
+        validated_speech_enabled: bool | None = None
+        validated_speech_cooldown: int | None = None
+
+        if audio_enabled is not None:
+            if not isinstance(audio_enabled, bool):
+                raise ValueError(f"audio_enabled must be a boolean, got {audio_enabled!r}.")
+            validated_enabled = audio_enabled
+
+        if muted is not None:
+            if not isinstance(muted, bool):
+                raise ValueError(f"muted must be a boolean, got {muted!r}.")
+            validated_muted = muted
+
+        if warning_volume is not None:
+            validated_warn = validate_audio_volume(warning_volume, "warning_volume")
+
+        if critical_volume is not None:
+            validated_crit = validate_audio_volume(critical_volume, "critical_volume")
+
+        if speech_enabled is not None:
+            if not isinstance(speech_enabled, bool):
+                raise ValueError(f"speech_enabled must be a boolean, got {speech_enabled!r}.")
+            validated_speech_enabled = speech_enabled
+
+        if speech_cooldown_ms is not None:
+            validated_speech_cooldown = validate_non_negative_ms(
+                speech_cooldown_ms, "speech_cooldown_ms"
+            )
+
+        with self._audio_control_lock:
+            if (
+                validated_speech_enabled is not None
+                or validated_speech_cooldown is not None
+                or update_speech_voice
+            ):
+                self._alert_manager.set_speech_settings(
+                    speech_enabled=validated_speech_enabled,
+                    speech_cooldown_ms=validated_speech_cooldown,
+                    speech_voice=speech_voice,
+                    update_voice=update_speech_voice,
+                )
+            if validated_warn is not None or validated_crit is not None:
+                self._alert_manager.set_volumes(
+                    warning_volume=validated_warn,
+                    critical_volume=validated_crit,
+                )
+            if validated_enabled is not None:
+                self._alert_manager.set_audio_enabled(validated_enabled)
+            if validated_muted is True:
+                self._alert_manager.mute()
+            elif validated_muted is False:
+                self._alert_manager.unmute()
+            self._audio_error = None
+
+        return self.get_audio_status()
+
+    def set_audio_muted(self, muted: bool) -> dict[str, Any]:
+        """Explicitly mute or unmute audio output safely without restarting monitoring."""
+        return self.update_audio_settings(muted=muted)
+
+    def _reset_audio_session_safely(self) -> None:
+        try:
+            self._alert_manager.reset()
+        except Exception as exc:
+            self._audio_error = str(exc)
+
+    def _process_audio_alert_safely(
+        self,
+        *,
+        detection_state: AlertnessState,
+        timestamp_ms: int,
+        camera_connected: bool,
+    ) -> None:
+        try:
+            self._alert_manager.update(
+                detection_state,
+                timestamp_ms=timestamp_ms,
+                camera_connected=camera_connected,
+            )
+            self._audio_error = None
+        except Exception as exc:
+            self._audio_error = str(exc)
 
     def get_latest_jpeg(self) -> tuple[int, bytes | None]:
         with self._state_lock:
@@ -409,6 +654,7 @@ class MonitoringService:
                 self._live_metrics = self._empty_metrics_snapshot()
                 self._live_chart_points.clear()
                 self._live_alerts.clear()
+                self._reset_ml_throttle_state_locked()
 
             video = (
                 self._video_factory(self._camera_index)
@@ -455,6 +701,7 @@ class MonitoringService:
                 max_alert_events=self.config.dashboard.max_alert_events,
             )
 
+            self._reset_audio_session_safely()
             self._stop_event.clear()
             with self._state_lock:
                 self._status = "MONITORING"
@@ -483,6 +730,7 @@ class MonitoringService:
                         self._active_session_id = None
                         self._latest_jpeg = None
                         self._live_fps = 0.0
+                        self._reset_ml_throttle_state_locked()
                         self._status = "ERROR" if self._last_error else "IDLE"
                 return self._last_completed_summary
 
@@ -496,13 +744,23 @@ class MonitoringService:
             if not worker.is_alive():
                 self._worker_thread = None
                 with self._state_lock:
+                    self._reset_ml_throttle_state_locked()
                     if self._status == "STOPPING":
                         self._status = "ERROR" if self._last_error else "IDLE"
             return self._last_completed_summary
 
     def shutdown(self) -> None:
-        """Ensure background monitoring and camera resources are released on app exit."""
-        self.stop(timeout_sec=5.0)
+        """Ensure background monitoring, camera, and audio resources are released on app exit."""
+        try:
+            self.stop(timeout_sec=5.0)
+        finally:
+            try:
+                if self._owns_alert_manager:
+                    self._alert_manager.shutdown()
+                else:
+                    self._alert_manager.reset()
+            except Exception as exc:
+                self._audio_error = str(exc)
 
     def _run_loop(
         self,
@@ -521,6 +779,9 @@ class MonitoringService:
         min_stream_interval_s = 1.0 / self.config.dashboard.stream_max_fps
         last_jpeg_time = 0.0
         last_chart_ts = -1
+        last_audio_ts = 0
+        last_ml_infer_ts: int | None = None
+        last_ml_pred: MLPredictionResult | None = None
         smoothed_fps = 0.0
         prev_tick = time.perf_counter()
 
@@ -569,18 +830,54 @@ class MonitoringService:
                     error_msg = f"Processing error: {exc}"
                     break
 
+                # Authoritative RuleClassifier-only audio integration (never uses ML predictions)
+                last_audio_ts = max(last_audio_ts, int(result.classification.timestamp_ms))
+                self._process_audio_alert_safely(
+                    detection_state=result.classification.state,
+                    timestamp_ms=int(result.classification.timestamp_ms),
+                    camera_connected=True,
+                )
+
                 ml_pred: MLPredictionResult | None = None
                 if ml_predictor is not None and frame_history is not None:
                     frame_history.append(features)
                     prune_cutoff = features.timestamp_ms - self.config.temporal.window_duration_ms
                     while len(frame_history) > 1 and frame_history[0].timestamp_ms < prune_cutoff:
                         frame_history.popleft()
-                    ml_pred = ml_predictor.predict_from_window(
-                        summary=result.window_summary,
-                        frame_history=list(frame_history),
-                        pipeline=pipeline,
-                        baseline=baseline,
+
+                    ts_ms = int(features.timestamp_ms)
+                    interval_ms = self._ml_inference_interval_ms
+                    should_run_ml = (
+                        last_ml_infer_ts is None
+                        or interval_ms <= 0
+                        or ts_ms < last_ml_infer_ts
+                        or (ts_ms - last_ml_infer_ts) >= interval_ms
                     )
+                    if should_run_ml:
+                        try:
+                            ml_pred = ml_predictor.predict_from_window(
+                                summary=result.window_summary,
+                                frame_history=list(frame_history),
+                                pipeline=pipeline,
+                                baseline=baseline,
+                            )
+                        except Exception as ml_exc:
+                            ml_pred = MLPredictionResult(
+                                model_name=ml_predictor.bundle.model_name,
+                                predicted_label=AlertnessState.UNKNOWN.value,
+                                probabilities=None,
+                                max_probability=None,
+                                sufficient_data=False,
+                                reason=f"ML inference unavailable: {ml_exc}",
+                                feature_schema_version=ml_predictor.bundle.feature_schema_version,
+                            )
+                        last_ml_infer_ts = ts_ms
+                        last_ml_pred = ml_pred
+                        with self._state_lock:
+                            self._last_ml_inference_ts = last_ml_infer_ts
+                            self._last_ml_prediction = last_ml_pred
+                    else:
+                        ml_pred = last_ml_pred
 
                 recorder.record(result, ml_prediction=ml_pred)
 
@@ -615,6 +912,12 @@ class MonitoringService:
             stop_reason = "unexpected_runtime_error"
             error_msg = f"Unexpected monitoring error: {exc}"
         finally:
+            # Silence active alarms immediately when stream stops or camera disconnects
+            self._process_audio_alert_safely(
+                detection_state=AlertnessState.UNKNOWN,
+                timestamp_ms=last_audio_ts,
+                camera_connected=False,
+            )
             try:
                 video.close()
             finally:
@@ -638,6 +941,7 @@ class MonitoringService:
                 self._active_session_id = None
                 self._latest_jpeg = None
                 self._live_fps = 0.0
+                self._reset_ml_throttle_state_locked()
                 if saved_summary_dict is not None:
                     self._last_completed_summary = saved_summary_dict
                 self._last_error = error_msg

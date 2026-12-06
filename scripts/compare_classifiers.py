@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 import sys
 
@@ -16,12 +15,15 @@ if str(SRC_DIR) not in sys.path:
 
 from sleepwatch.config import DATA_PROCESSED_DIR, ML_MODELS_DIR, ML_OUTPUTS_DIR
 from sleepwatch.ml.compare import compare_rule_vs_ml, save_comparison_report
+from sleepwatch.ml.data_splitter import DataSplitError, load_split_assignments
 from sleepwatch.ml.model_manager import ModelArtifactError, load_model_bundle
+
+DEFAULT_SPLIT_JSON_PATH = ML_OUTPUTS_DIR / "fold1_cv_split_assignments.json"
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Compare Phase 3 RuleClassifier and Phase 4 ML model on held-out participants."
+        description="Compare Phase 3 RuleClassifier and Phase 4 ML model on held-out or CV fold participants."
     )
     parser.add_argument(
         "--model-name",
@@ -37,8 +39,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--split-json",
         type=Path,
-        default=ML_OUTPUTS_DIR / "baseline_evaluation_split_assignments.json",
-        help="Split assignments JSON specifying held-out test_groups.",
+        default=DEFAULT_SPLIT_JSON_PATH,
+        help="Split assignments JSON ('test_groups' held-out split or 'folds' CV assignments).",
+    )
+    parser.add_argument(
+        "--fold",
+        type=int,
+        default=None,
+        help="Optional CV fold_index when comparing on a 'folds' split assignments JSON.",
     )
     parser.add_argument(
         "--output-name",
@@ -59,18 +67,28 @@ def main() -> int:
 
     try:
         bundle = load_model_bundle(args.model_name, models_dir=ML_MODELS_DIR)
-        split_payload = json.loads(args.split_json.read_text(encoding="utf-8"))
-        test_groups = {str(g) for g in split_payload.get("test_groups", [])}
-        group_col = str(split_payload.get("group_col", "participant_id"))
+        resolved_split = load_split_assignments(args.split_json, fold_index=args.fold)
+        test_groups = set(resolved_split.test_groups)
+        group_col = resolved_split.group_col
 
         df = pd.read_csv(
             args.features_csv,
             dtype={"sample_id": str, "participant_id": str, "session_id": str},
         )
+        if group_col not in df.columns:
+            print(f"[ERROR] Group column '{group_col}' not found in features CSV: {args.features_csv}")
+            return 1
         test_df = df[df[group_col].astype(str).isin(test_groups)].reset_index(drop=True)
         if test_df.empty:
-            print("[ERROR] No matching held-out test rows found for test_groups.")
+            print("[ERROR] No matching test rows found for selected split groups in split JSON.")
             return 1
+
+        if resolved_split.split_format == "cv_folds":
+            print(
+                "[INFO] Using CV fold assignment schema "
+                f"(fold={resolved_split.fold_index if resolved_split.fold_index is not None else 'all'}, "
+                f"participants={len(test_groups)}). Verify evaluated ML bundle is out-of-sample."
+            )
 
         comp = compare_rule_vs_ml(test_df=test_df, model_bundle=bundle)
         out_path = save_comparison_report(comp, outputs_dir=ML_OUTPUTS_DIR, filename=args.output_name)
@@ -91,7 +109,7 @@ def main() -> int:
         )
         print(f"     Saved report    : {out_path}")
         return 0
-    except (ModelArtifactError, ValueError, KeyError) as exc:
+    except (ModelArtifactError, DataSplitError, ValueError, KeyError) as exc:
         print(f"[ERROR] {exc}")
         return 1
 

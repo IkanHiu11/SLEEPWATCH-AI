@@ -11,6 +11,11 @@
   let lastAutoLoadedSummaryId = null;
   let timelineChartData = [];
   let isStreamAttached = false;
+  let currentAudioMuted = false;
+  let draggingWarningSlider = false;
+  let draggingCriticalSlider = false;
+
+  const AUDIO_STATES = new Set(["SILENT", "WARNING", "CRITICAL", "MUTED"]);
 
   const $ = (id) => document.getElementById(id);
 
@@ -69,6 +74,149 @@
     el.textContent = msg;
     el.classList.remove("hidden");
     el.classList.toggle("info", isInfo);
+  }
+
+  function setAudioBadge(el, alertState) {
+    if (!el) return;
+    const valid = AUDIO_STATES.has(alertState) ? alertState : "SILENT";
+    el.textContent = valid;
+    el.className = `audio-pill audio-${valid}`;
+  }
+
+  function renderAudioStatus(audio) {
+    if (!audio) return;
+    const alertState = audio.alert_state || "SILENT";
+    currentAudioMuted = Boolean(audio.muted);
+
+    setAudioBadge($("ovAudioState"), alertState);
+    setAudioBadge($("liveAudioStateBadge"), alertState);
+    setAudioBadge($("setAudioAlertState"), alertState);
+
+    document.querySelectorAll("[data-audio-legend]").forEach((el) => {
+      el.classList.toggle("active-legend", el.dataset.audioLegend === alertState);
+    });
+
+    if ($("setAudioEnabled")) {
+      $("setAudioEnabled").checked = Boolean(audio.audio_enabled);
+    }
+    if ($("setAudioEnabledLabel")) {
+      $("setAudioEnabledLabel").textContent = audio.audio_enabled
+        ? "Enabled (alerts driven strictly by RuleClassifier)"
+        : "Disabled by default (driven strictly by RuleClassifier)";
+    }
+
+    const muteBtn = $("btnAudioMute");
+    if (muteBtn) {
+      muteBtn.textContent = currentAudioMuted ? "Unmute Audio" : "Mute Audio";
+      muteBtn.setAttribute("aria-pressed", String(currentAudioMuted));
+    }
+    const quickMuteBtn = $("btnQuickMute");
+    if (quickMuteBtn) {
+      quickMuteBtn.textContent = currentAudioMuted ? "Unmute" : "Mute";
+      quickMuteBtn.setAttribute("aria-pressed", String(currentAudioMuted));
+    }
+    if ($("setAudioMuteState")) {
+      $("setAudioMuteState").textContent = currentAudioMuted
+        ? `Muted — underlying detection (${audio.detection_state || "UNKNOWN"}) preserved.`
+        : "Unmuted — active only for HIGHLY_DROWSY / POSSIBLE_SLEEP when enabled.";
+    }
+
+    if ($("liveAudioSummary")) {
+      if (!audio.device_available) {
+        $("liveAudioSummary").textContent = "Audio device unavailable";
+      } else if (currentAudioMuted) {
+        $("liveAudioSummary").textContent = "Audio MUTED";
+      } else if (!audio.audio_enabled) {
+        $("liveAudioSummary").textContent = "Audio OFF (Rule-Based Only)";
+      } else {
+        $("liveAudioSummary").textContent = `Audio ON (${alertState})`;
+      }
+    }
+
+    if (!draggingWarningSlider && $("setWarningVolume") && audio.warning_volume_pct !== undefined) {
+      $("setWarningVolume").value = audio.warning_volume_pct;
+      if ($("valWarningVolume")) $("valWarningVolume").textContent = `${audio.warning_volume_pct}%`;
+    }
+    if (!draggingCriticalSlider && $("setCriticalVolume") && audio.critical_volume_pct !== undefined) {
+      $("setCriticalVolume").value = audio.critical_volume_pct;
+      if ($("valCriticalVolume")) $("valCriticalVolume").textContent = `${audio.critical_volume_pct}%`;
+    }
+
+    const devBox = $("audioDeviceNotice");
+    if (devBox && $("audioDeviceStatusText")) {
+      const warnDev = !audio.device_available || Boolean(audio.degraded);
+      devBox.classList.toggle("audio-status-warn", warnDev);
+      $("audioDeviceStatusText").textContent = audio.device_status_message || "Unknown";
+    }
+
+    const speechBox = $("audioSpeechNotice");
+    if (speechBox && $("audioSpeechStatusText")) {
+      speechBox.classList.toggle("audio-status-info", !audio.speech_available);
+      speechBox.classList.toggle("audio-status-warn", Boolean(audio.speech_degraded));
+      $("audioSpeechStatusText").textContent =
+        audio.speech_status_message || "Offline speech announcements unavailable.";
+    }
+
+    if ($("setSpeechEnabled")) {
+      $("setSpeechEnabled").disabled = !audio.speech_available;
+      $("setSpeechEnabled").checked = Boolean(audio.speech_enabled && audio.speech_available);
+    }
+    if ($("setSpeechEnabledLabel")) {
+      $("setSpeechEnabledLabel").textContent = !audio.speech_available
+        ? "Unavailable (no offline TTS engine)"
+        : (audio.speech_enabled ? "Enabled (tone + offline SAPI speech)" : "Disabled by default");
+    }
+    if ($("setSpeechCooldownSec") && document.activeElement !== $("setSpeechCooldownSec")) {
+      if (audio.speech_cooldown_ms !== undefined) {
+        $("setSpeechCooldownSec").value = Math.round(Number(audio.speech_cooldown_ms) / 1000);
+      }
+    }
+    const voiceSel = $("setSpeechVoice");
+    if (voiceSel) {
+      const voices = audio.available_voices || [];
+      if (audio.speech_available && voices.length > 0) {
+        voiceSel.classList.remove("hidden");
+        const curVoice = audio.speech_voice || "";
+        const opts = [`<option value="">Default Voice (${voices[0]})</option>`].concat(
+          voices.map((v) => `<option value="${v}" ${v === curVoice ? "selected" : ""}>${v}</option>`)
+        );
+        voiceSel.innerHTML = opts.join("");
+      } else {
+        voiceSel.classList.add("hidden");
+      }
+    }
+  }
+
+  async function updateAudioSettings(payload) {
+    try {
+      const updated = await apiJson("/api/audio/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      renderAudioStatus(updated);
+      if ($("audioFeedback")) $("audioFeedback").textContent = "Audio settings applied cleanly without restarting monitoring.";
+    } catch (err) {
+      if ($("audioFeedback")) $("audioFeedback").textContent = `Error: ${err.message}`;
+      loadSettings();
+    }
+  }
+
+  async function toggleMuteAudio() {
+    const endpoint = currentAudioMuted ? "/api/audio/unmute" : "/api/audio/mute";
+    try {
+      const updated = await apiJson(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      renderAudioStatus(updated);
+      if ($("audioFeedback")) {
+        $("audioFeedback").textContent = updated.muted ? "Audio alerts muted." : "Audio alerts unmuted.";
+      }
+    } catch (err) {
+      if ($("audioFeedback")) $("audioFeedback").textContent = `Mute update failed: ${err.message}`;
+    }
   }
 
   function setStateBadge(el, state) {
@@ -170,6 +318,69 @@
       $("settingsFeedback").textContent = `Error: ${err.message}`;
     }
   });
+
+  if ($("setAudioEnabled")) {
+    $("setAudioEnabled").addEventListener("change", () => {
+      updateAudioSettings({ audio_enabled: Boolean($("setAudioEnabled").checked) });
+    });
+  }
+
+  if ($("btnAudioMute")) {
+    $("btnAudioMute").addEventListener("click", toggleMuteAudio);
+  }
+  if ($("btnQuickMute")) {
+    $("btnQuickMute").addEventListener("click", toggleMuteAudio);
+  }
+
+  if ($("setWarningVolume")) {
+    $("setWarningVolume").addEventListener("pointerdown", () => { draggingWarningSlider = true; });
+    $("setWarningVolume").addEventListener("pointerup", () => { draggingWarningSlider = false; });
+    $("setWarningVolume").addEventListener("blur", () => { draggingWarningSlider = false; });
+    $("setWarningVolume").addEventListener("input", () => {
+      draggingWarningSlider = true;
+      if ($("valWarningVolume")) $("valWarningVolume").textContent = `${$("setWarningVolume").value}%`;
+    });
+    $("setWarningVolume").addEventListener("change", () => {
+      draggingWarningSlider = false;
+      const val = Number($("setWarningVolume").value) / 100;
+      updateAudioSettings({ warning_volume: val });
+    });
+  }
+
+  if ($("setCriticalVolume")) {
+    $("setCriticalVolume").addEventListener("pointerdown", () => { draggingCriticalSlider = true; });
+    $("setCriticalVolume").addEventListener("pointerup", () => { draggingCriticalSlider = false; });
+    $("setCriticalVolume").addEventListener("blur", () => { draggingCriticalSlider = false; });
+    $("setCriticalVolume").addEventListener("input", () => {
+      draggingCriticalSlider = true;
+      if ($("valCriticalVolume")) $("valCriticalVolume").textContent = `${$("setCriticalVolume").value}%`;
+    });
+    $("setCriticalVolume").addEventListener("change", () => {
+      draggingCriticalSlider = false;
+      const val = Number($("setCriticalVolume").value) / 100;
+      updateAudioSettings({ critical_volume: val });
+    });
+  }
+
+  if ($("setSpeechEnabled")) {
+    $("setSpeechEnabled").addEventListener("change", () => {
+      updateAudioSettings({ speech_enabled: Boolean($("setSpeechEnabled").checked) });
+    });
+  }
+
+  if ($("setSpeechCooldownSec")) {
+    $("setSpeechCooldownSec").addEventListener("change", () => {
+      const sec = Math.max(0, Math.round(Number($("setSpeechCooldownSec").value || 0)));
+      updateAudioSettings({ speech_cooldown_ms: sec * 1000 });
+    });
+  }
+
+  if ($("setSpeechVoice")) {
+    $("setSpeechVoice").addEventListener("change", () => {
+      const voice = $("setSpeechVoice").value || null;
+      updateAudioSettings({ speech_voice: voice });
+    });
+  }
 
   function renderLiveTrend(points) {
     const canvas = $("liveTrendCanvas");
@@ -343,6 +554,9 @@
 
     renderLiveTrend(state.recent_chart_points || []);
     renderAlertList($("liveAlertList"), state.alert_events || []);
+    if (state.audio) {
+      renderAudioStatus(state.audio);
+    }
 
     if (
       state.last_completed_summary &&
@@ -684,6 +898,9 @@
             <p class="field-hint">Run <code>python scripts/test_phase2_features.py</code> to record a baseline.</p>
           `;
       $("thresholdsLockedNote").textContent = s.thresholds_locked_notice;
+      if (s.audio) {
+        renderAudioStatus(s.audio);
+      }
     } catch (_) {
       // ignore
     }

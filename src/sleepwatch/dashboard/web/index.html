@@ -58,6 +58,10 @@
         <span class="ov-label">Model Mode</span>
         <span id="ovMode" class="ov-value">Rule-Based</span>
       </div>
+      <div class="ov-card">
+        <span class="ov-label">Audio Alert</span>
+        <span id="ovAudioState" class="audio-pill audio-SILENT">SILENT</span>
+      </div>
     </section>
 
     <!-- TAB 1: OVERVIEW + LIVE MONITORING + METRICS + ALERTS -->
@@ -98,6 +102,12 @@
               <span id="liveRuleConf" class="conf-tag">Conf: N/A</span>
             </div>
             <p id="liveExplanation" class="callout-reason">Monitoring not started.</p>
+            <div class="audio-live-row">
+              <span class="callout-label">Audio Status</span>
+              <span id="liveAudioStateBadge" class="audio-pill audio-SILENT">SILENT</span>
+              <span id="liveAudioSummary" class="field-hint">Audio OFF (Rule-Based Only)</span>
+              <button id="btnQuickMute" type="button" class="btn btn-secondary btn-compact">Mute</button>
+            </div>
             <div id="multiFaceNotice" class="ml-callout hidden"></div>
             <div id="experimentalMlRow" class="ml-callout hidden"></div>
           </div>
@@ -295,6 +305,80 @@
 
           <button id="btnSaveSettings" class="btn btn-primary">Apply Settings</button>
           <p id="settingsFeedback" class="field-hint"></p>
+        </section>
+
+        <section class="card" id="audioSettingsCard">
+          <div class="card-header">
+            <h2>Audio Alert Settings</h2>
+            <span id="setAudioAlertState" class="audio-pill audio-SILENT">SILENT</span>
+          </div>
+
+          <div class="form-row">
+            <label for="setAudioEnabled">Audio Alert Output</label>
+            <div class="ml-toggle-row">
+              <input id="setAudioEnabled" type="checkbox" />
+              <span id="setAudioEnabledLabel">Disabled by default (driven strictly by RuleClassifier)</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label>Mute Control</label>
+            <div class="inline-field">
+              <button id="btnAudioMute" type="button" class="btn btn-secondary" aria-pressed="false">Mute Audio</button>
+              <span id="setAudioMuteState" class="field-hint">Not muted — silent while condition normal.</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="slider-label-row">
+              <label for="setWarningVolume">Warning Volume (HIGHLY_DROWSY)</label>
+              <span id="valWarningVolume" class="mono">60%</span>
+            </div>
+            <input id="setWarningVolume" class="range-slider" type="range" min="0" max="100" step="1" value="60" />
+          </div>
+
+          <div class="form-row">
+            <div class="slider-label-row">
+              <label for="setCriticalVolume">Critical Volume (POSSIBLE_SLEEP)</label>
+              <span id="valCriticalVolume" class="mono">90%</span>
+            </div>
+            <input id="setCriticalVolume" class="range-slider" type="range" min="0" max="100" step="1" value="90" />
+          </div>
+
+          <div class="form-row">
+            <label for="setSpeechEnabled">Offline Voice Announcements</label>
+            <div class="ml-toggle-row">
+              <input id="setSpeechEnabled" type="checkbox" disabled />
+              <span id="setSpeechEnabledLabel">Checking offline speech engine...</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="inline-field">
+              <label for="setSpeechCooldownSec">Speech Cooldown (sec)</label>
+              <input id="setSpeechCooldownSec" type="number" min="0" max="120" value="12" />
+            </div>
+            <select id="setSpeechVoice" class="select-input hidden" aria-label="Speech Voice"></select>
+          </div>
+
+          <div class="form-row">
+            <label>Audio Alert State Legend</label>
+            <div class="state-legend">
+              <span class="audio-pill audio-SILENT" data-audio-legend="SILENT">SILENT</span>
+              <span class="audio-pill audio-WARNING" data-audio-legend="WARNING">WARNING</span>
+              <span class="audio-pill audio-CRITICAL" data-audio-legend="CRITICAL">CRITICAL</span>
+              <span class="audio-pill audio-MUTED" data-audio-legend="MUTED">MUTED</span>
+            </div>
+          </div>
+
+          <div id="audioDeviceNotice" class="audio-status-box">
+            <strong>Audio Device:</strong> <span id="audioDeviceStatusText">Checking audio device...</span>
+          </div>
+          <div id="audioSpeechNotice" class="audio-status-box audio-status-info">
+            <strong>Voice Announcements:</strong> <span id="audioSpeechStatusText">Checking offline speech availability...</span>
+          </div>
+
+          <p id="audioFeedback" class="field-hint"></p>
         </section>
 
         <section class="card">

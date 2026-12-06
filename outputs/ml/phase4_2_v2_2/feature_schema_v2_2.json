@@ -1,0 +1,285 @@
+{
+  "experiment_schema_version": "2.2-experimental",
+  "dataset_metadata": {
+    "experiment_schema_version": "2.2-experimental",
+    "dataset_name": "UTA-RLDD",
+    "dataset_subset": "Fold1_only",
+    "source_v21_csv_path": "C:\\Users\\Al\\OneDrive\\Dokumen\\SLEEPWATCHAI\\data\\processed\\uta_rldd_features_v2_1.csv",
+    "source_v21_csv_sha256": "6c3b847f8ccb07864d7b4fcb64d331a94a5eb7bb7b645ccbcd0eb53ad7ad1d69",
+    "derived_v22_csv_path": "C:\\Users\\Al\\OneDrive\\Dokumen\\SLEEPWATCHAI\\outputs\\ml\\phase4_2_v2_2\\uta_rldd_features_v2_2_candidates.csv",
+    "derived_v22_csv_sha256": "a427814a6d75f6fd8b804919d39a8c3d40f4428f00c72a7968e693778fb2d34c",
+    "n_participants": 12,
+    "participant_ids": [
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09",
+      "10",
+      "11",
+      "12"
+    ],
+    "n_videos": 36,
+    "n_windows": 702,
+    "window_class_distribution": {
+      "ALERT": 238,
+      "SLIGHTLY_DROWSY": 234,
+      "HIGHLY_DROWSY": 230
+    },
+    "weak_supervision_note": "12 participants, 36 videos, 702 correlated 30s windows carrying weak video-level labels; video-level mean-probability OOF (36 videos) is primary and window metrics are supplementary only."
+  },
+  "feature_diagnostics": {
+    "experiment_schema_version": "2.2-experimental",
+    "row_count": 702,
+    "min_ear_denominator_guard": 0.01,
+    "guarded_low_or_nonfinite_ear_denom_rows": 0,
+    "feature_configs": {
+      "config_a_v2_1_baseline": [
+        "avg_ear",
+        "left_ear",
+        "right_ear",
+        "ear_std",
+        "ear_iqr",
+        "ear_p10",
+        "ear_p90",
+        "ear_p10_to_p90_ratio",
+        "avg_mar",
+        "mar_std",
+        "pitch_std",
+        "measurement_coverage_ratio",
+        "missing_face_percentage"
+      ],
+      "config_b_v2_2_compact": [
+        "ear_p10_to_p90_ratio",
+        "ear_cv",
+        "ear_iqr_ratio",
+        "normalized_eye_asymmetry",
+        "avg_mar",
+        "mar_std",
+        "pitch_std",
+        "measurement_coverage_ratio",
+        "missing_face_percentage"
+      ],
+      "config_c_v2_2_pruned": [
+        "ear_p10_to_p90_ratio",
+        "ear_cv",
+        "normalized_eye_asymmetry",
+        "avg_mar",
+        "measurement_coverage_ratio"
+      ]
+    },
+    "nan_counts": {
+      "avg_ear": 0,
+      "left_ear": 0,
+      "right_ear": 0,
+      "ear_std": 0,
+      "ear_iqr": 0,
+      "ear_p10": 0,
+      "ear_p90": 0,
+      "ear_p10_to_p90_ratio": 0,
+      "avg_mar": 0,
+      "mar_std": 0,
+      "pitch_std": 0,
+      "measurement_coverage_ratio": 0,
+      "missing_face_percentage": 0,
+      "ear_cv": 0,
+      "ear_iqr_ratio": 0,
+      "normalized_eye_asymmetry": 0
+    },
+    "infinity_counts": {
+      "avg_ear": 0,
+      "left_ear": 0,
+      "right_ear": 0,
+      "ear_std": 0,
+      "ear_iqr": 0,
+      "ear_p10": 0,
+      "ear_p90": 0,
+      "ear_p10_to_p90_ratio": 0,
+      "avg_mar": 0,
+      "mar_std": 0,
+      "pitch_std": 0,
+      "measurement_coverage_ratio": 0,
+      "missing_face_percentage": 0,
+      "ear_cv": 0,
+      "ear_iqr_ratio": 0,
+      "normalized_eye_asymmetry": 0
+    },
+    "deterministic_feature_sha256": "cc386975b3d5d20ec72ec27d91887c08a5c5964e54301575f72671ba211e97a9",
+    "feature_specs": {
+      "ear_p10_to_p90_ratio": {
+        "formula": "clip(ear_p10 / ear_p90, 0.0, 1.0) when finite and ear_p90 >= 0.01 else NaN",
+        "source_columns": [
+          "ear_p10_to_p90_ratio"
+        ],
+        "derived_from": [
+          "ear_p10",
+          "ear_p90"
+        ],
+        "guard": "finite inputs and ear_p90 >= 0.01",
+        "rationale": "Scale-normalized within-window blink/closure excursion ratio."
+      },
+      "ear_cv": {
+        "formula": "ear_std / abs(avg_ear) when finite, ear_std >= 0, and abs(avg_ear) >= 0.01 else NaN",
+        "source_columns": [
+          "ear_std",
+          "avg_ear"
+        ],
+        "derived_from": [
+          "ear_std",
+          "avg_ear"
+        ],
+        "guard": "finite inputs, ear_std >= 0, and abs(avg_ear) >= 0.01",
+        "rationale": "Coefficient of variation removing multiplicative individual EAR amplitude bias."
+      },
+      "ear_iqr_ratio": {
+        "formula": "ear_iqr / abs(avg_ear) when finite, ear_iqr >= 0, and abs(avg_ear) >= 0.01 else NaN",
+        "source_columns": [
+          "ear_iqr",
+          "avg_ear"
+        ],
+        "derived_from": [
+          "ear_iqr",
+          "avg_ear"
+        ],
+        "guard": "finite inputs, ear_iqr >= 0, and abs(avg_ear) >= 0.01",
+        "rationale": "Interquartile EAR spread normalized by mean EAR."
+      },
+      "normalized_eye_asymmetry": {
+        "formula": "abs(left_ear - right_ear) / abs(avg_ear) when finite and abs(avg_ear) >= 0.01 else NaN",
+        "source_columns": [
+          "left_ear",
+          "right_ear",
+          "avg_ear"
+        ],
+        "derived_from": [
+          "left_ear",
+          "right_ear",
+          "avg_ear"
+        ],
+        "guard": "finite inputs and abs(avg_ear) >= 0.01",
+        "rationale": "Normalized bilateral eye openness asymmetry invariant to baseline EAR magnitude."
+      },
+      "avg_mar": {
+        "formula": "avg_mar when finite and avg_mar >= 0 else NaN",
+        "source_columns": [
+          "avg_mar"
+        ],
+        "derived_from": [
+          "avg_mar"
+        ],
+        "guard": "finite input >= 0",
+        "rationale": "Mean within-window mouth aspect ratio."
+      },
+      "mar_std": {
+        "formula": "mar_std when finite and mar_std >= 0 else NaN",
+        "source_columns": [
+          "mar_std"
+        ],
+        "derived_from": [
+          "mar_std"
+        ],
+        "guard": "finite input >= 0",
+        "rationale": "Within-window MAR standard deviation."
+      },
+      "pitch_std": {
+        "formula": "pitch_std when finite and pitch_std >= 0 else NaN",
+        "source_columns": [
+          "pitch_std"
+        ],
+        "derived_from": [
+          "pitch_std"
+        ],
+        "guard": "finite input >= 0",
+        "rationale": "Within-window relative/absolute head pitch dispersion."
+      },
+      "measurement_coverage_ratio": {
+        "formula": "measurement_coverage_ratio when finite in [0.0, 1.0] else NaN",
+        "source_columns": [
+          "measurement_coverage_ratio"
+        ],
+        "derived_from": [
+          "measurement_coverage_ratio"
+        ],
+        "guard": "finite input in [0.0, 1.0]",
+        "rationale": "Time-based fraction of rolling window with valid landmark observations."
+      },
+      "missing_face_percentage": {
+        "formula": "missing_face_percentage when finite in [0.0, 100.0] else NaN",
+        "source_columns": [
+          "missing_face_percentage"
+        ],
+        "derived_from": [
+          "missing_face_percentage"
+        ],
+        "guard": "finite input in [0.0, 100.0]",
+        "rationale": "Time-based percentage of rolling window without detected face."
+      }
+    }
+  },
+  "excluded_baseline_dependent_features": [
+    "relative_ear_to_baseline",
+    "perclos",
+    "blink_rate_per_min",
+    "avg_blink_duration_ms",
+    "prolonged_closure_count",
+    "max_eye_closure_duration_ms",
+    "relative_mar_to_baseline",
+    "possible_yawn_rate_per_min",
+    "relative_pitch_deg",
+    "relative_yaw_deg",
+    "relative_roll_deg",
+    "head_nod_rate_per_min",
+    "active_head_down_ms"
+  ],
+  "feature_configurations": {
+    "config_a_v2_1_baseline": {
+      "count": 13,
+      "features": [
+        "avg_ear",
+        "left_ear",
+        "right_ear",
+        "ear_std",
+        "ear_iqr",
+        "ear_p10",
+        "ear_p90",
+        "ear_p10_to_p90_ratio",
+        "avg_mar",
+        "mar_std",
+        "pitch_std",
+        "measurement_coverage_ratio",
+        "missing_face_percentage"
+      ],
+      "description": "Existing V2.1 13 calibration-independent features."
+    },
+    "config_b_v2_2_compact": {
+      "count": 9,
+      "features": [
+        "ear_p10_to_p90_ratio",
+        "ear_cv",
+        "ear_iqr_ratio",
+        "normalized_eye_asymmetry",
+        "avg_mar",
+        "mar_std",
+        "pitch_std",
+        "measurement_coverage_ratio",
+        "missing_face_percentage"
+      ],
+      "description": "Compact 9 normalized/scale-invariant V2.2 candidate set."
+    },
+    "config_c_v2_2_pruned": {
+      "count": 5,
+      "features": [
+        "ear_p10_to_p90_ratio",
+        "ear_cv",
+        "normalized_eye_asymmetry",
+        "avg_mar",
+        "measurement_coverage_ratio"
+      ],
+      "description": "5 non-redundant core normalized features excluding ear_iqr_ratio, mar_std, pitch_std, and missing_face_percentage based on Phase 4.2 audit."
+    }
+  }
+}

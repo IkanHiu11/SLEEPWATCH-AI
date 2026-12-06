@@ -226,15 +226,49 @@ class MLPredictor:
             )
 
         input_df = pd.DataFrame([ordered], columns=list(self.bundle.feature_names))
-        predicted = str(self.bundle.estimator.predict(input_df)[0])
+        estimator = self.bundle.estimator
 
         probs_dict: dict[str, float] | None = None
         max_prob: float | None = None
-        if hasattr(self.bundle.estimator, "predict_proba"):
-            raw_probs = self.bundle.estimator.predict_proba(input_df)[0]
-            classes = [str(c) for c in self.bundle.estimator.classes_]
-            probs_dict = {cls_name: float(p) for cls_name, p in zip(classes, raw_probs)}
-            max_prob = max(probs_dict.values()) if probs_dict else None
+        if (
+            hasattr(estimator, "predict_proba")
+            and callable(estimator.predict_proba)
+            and hasattr(estimator, "classes_")
+        ):
+            proba_rows = estimator.predict_proba(input_df)
+            classes = [str(c) for c in estimator.classes_]
+            if len(proba_rows) == 0:
+                return MLPredictionResult(
+                    model_name=self.bundle.model_name,
+                    predicted_label="UNKNOWN",
+                    probabilities=None,
+                    max_probability=None,
+                    sufficient_data=False,
+                    reason="Model returned empty probability output.",
+                    feature_schema_version=self.bundle.feature_schema_version,
+                )
+            raw_probs = proba_rows[0]
+            float_probs = [float(p) for p in raw_probs]
+            if (
+                not classes
+                or len(float_probs) != len(classes)
+                or any((p != p) or abs(p) == float("inf") for p in float_probs)
+            ):
+                return MLPredictionResult(
+                    model_name=self.bundle.model_name,
+                    predicted_label="UNKNOWN",
+                    probabilities=None,
+                    max_probability=None,
+                    sufficient_data=False,
+                    reason="Model returned invalid or non-finite class probabilities.",
+                    feature_schema_version=self.bundle.feature_schema_version,
+                )
+            best_idx = max(range(len(float_probs)), key=float_probs.__getitem__)
+            predicted = classes[best_idx]
+            probs_dict = dict(zip(classes, float_probs))
+            max_prob = float_probs[best_idx]
+        else:
+            predicted = str(estimator.predict(input_df)[0])
 
         return MLPredictionResult(
             model_name=self.bundle.model_name,

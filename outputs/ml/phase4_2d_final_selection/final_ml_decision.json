@@ -1,0 +1,127 @@
+{
+  "phase": "Phase 4.2d — Final ML Model Selection & Research Freeze",
+  "decision_date": "2026-12-06",
+  "freeze_status": "RESEARCH_FROZEN_NO_FURTHER_TUNING",
+  "selected_offline_reference": {
+    "status": "OFFLINE_EXPERIMENTAL_REFERENCE_ONLY",
+    "feature_schema_version": "2.1",
+    "n_features": 13,
+    "feature_names": [
+      "avg_ear",
+      "left_ear",
+      "right_ear",
+      "ear_std",
+      "ear_iqr",
+      "ear_p10",
+      "ear_p90",
+      "ear_p10_to_p90_ratio",
+      "avg_mar",
+      "mar_std",
+      "pitch_std",
+      "measurement_coverage_ratio",
+      "missing_face_percentage"
+    ],
+    "primary_artifact_reference": {
+      "model_name": "random_forest",
+      "artifact_dir": "models/ml/experiments/phase4_5_v2_1/random_forest",
+      "evaluation_artifact": "outputs/ml/phase4_5_v2_1/evaluation.json",
+      "model_type": "RandomForestClassifier(n_estimators=200, class_weight='balanced_subsample', random_state=42)",
+      "metrics_by_protocol": {
+        "sgkf_v21_primary": {
+          "n_participants": 12,
+          "n_videos": 36,
+          "n_correlated_windows": 702,
+          "video_oof_mean_prob": {
+            "accuracy": 0.4167,
+            "balanced_accuracy": 0.4167,
+            "macro_f1": 0.4182,
+            "highly_drowsy_recall": 0.4167,
+            "highly_drowsy_missed_as_alert": 2,
+            "confusion_matrix": [[6, 4, 2], [5, 4, 3], [2, 5, 5]]
+          },
+          "window_oof_supplementary": {
+            "accuracy": 0.3205,
+            "balanced_accuracy": 0.3202,
+            "macro_f1": 0.3210
+          }
+        },
+        "matched_v1_split": {
+          "n_participants": 12,
+          "n_videos": 36,
+          "n_correlated_windows": 702,
+          "video_oof_mean_prob": {
+            "accuracy": 0.4167,
+            "balanced_accuracy": 0.4167,
+            "macro_f1": 0.4181,
+            "highly_drowsy_recall": 0.3333
+          },
+          "window_oof_supplementary": {
+            "accuracy": 0.3604,
+            "balanced_accuracy": 0.3598,
+            "macro_f1": 0.3604
+          }
+        }
+      }
+    },
+    "constrained_benchmark_companions": {
+      "evaluation_artifact": "outputs/ml/phase4_2_v2_2/evaluation_results.json",
+      "random_forest_constrained": {
+        "hyperparameters": "max_depth=4, min_samples_leaf=10, n_estimators=200, class_weight='balanced_subsample'",
+        "sgkf_v21_primary_video": {"accuracy": 0.4167, "macro_f1": 0.4199, "hd_to_alert": 2},
+        "sgkf_fold1_canonical_video": {"accuracy": 0.5000, "macro_f1": 0.4943, "hd_to_alert": 3},
+        "lopo_supplementary_video": {"accuracy": 0.4444, "macro_f1": 0.4410, "hd_to_alert": 3}
+      },
+      "extra_trees_constrained": {
+        "hyperparameters": "max_depth=4, min_samples_leaf=10, n_estimators=200, class_weight='balanced'",
+        "sgkf_v21_primary_video": {"accuracy": 0.4444, "macro_f1": 0.4459, "hd_to_alert": 2},
+        "sgkf_fold1_canonical_video": {"accuracy": 0.3889, "macro_f1": 0.3897, "hd_to_alert": 3},
+        "lopo_supplementary_video": {"accuracy": 0.4444, "macro_f1": 0.4448, "hd_to_alert": 3}
+      }
+    }
+  },
+  "exploratory_feature_research": {
+    "status": "EXPLORATORY_NOT_PROMOTED_OVER_V2_1",
+    "feature_schema_version": "2.2-experimental",
+    "evaluation_artifact": "outputs/ml/phase4_2_v2_2/evaluation_results.json",
+    "summary": "V2.2 normalization (Config B 9 feat, Config C 5 feat) improved regularized LogisticRegression consistently across all protocols (Macro F1: 0.2703->0.3761 primary, 0.3465->0.4219 canonical, 0.3084->0.3626 LOPO), but failed to beat V2.1 trees on Macro F1, LOPO stability, SLIGHTLY_DROWSY recall (collapsed to 0.000-0.167), and HD->ALERT safety errors (4-7/12 in SGKF)."
+  },
+  "historical_v1_baseline": {
+    "status": "DEPRECATED_SCIENTIFICALLY_PRESERVED_FOR_COMPATIBILITY_ONLY",
+    "feature_schema_version": "1.0",
+    "n_features": 17,
+    "artifact_dir": "models/ml",
+    "evaluation_artifact": "outputs/ml/fold1_cv_evaluation.json",
+    "metrics_on_v1_sgkf_704w": {
+      "logistic_regression": {"video_acc": 0.4722, "video_macro_f1": 0.4735, "window_macro_f1": 0.4409, "hd_to_alert": 3},
+      "random_forest": {"video_acc": 0.4167, "video_macro_f1": 0.3956, "window_macro_f1": 0.3328, "hd_to_alert": 3}
+    },
+    "disqualification_reasons": [
+      "valid_measurement_count encodes per-participant/per-video FPS leakage (15.03-30.17 FPS)",
+      "fixed 0.21 EAR saturation falsely marks 6/12 ALERT clips ~100% PERCLOS",
+      "425/704 windows contain unclipped >30s duration carryover artifacts"
+    ]
+  },
+  "production_approval": {
+    "approved_for_production_decisions": false,
+    "production_decision_code": "NO_ML_MODEL_APPROVED_FOR_PRODUCTION_DECISIONS",
+    "clinical_or_safety_claim": false,
+    "runtime_architecture": {
+      "primary_classifier": "RuleClassifier",
+      "rule_safety_states_intact": ["UNKNOWN", "POSSIBLE_SLEEP"],
+      "secondary_experimental_classifier": "MLPredictor",
+      "ml_enabled_default": false,
+      "ml_inference_interval_ms_default": 1000,
+      "ml_override_rule_states": false,
+      "production_model_dir_untouched": "models/ml",
+      "production_feature_schema_untouched": "1.0"
+    }
+  },
+  "data_and_integrity_verification": {
+    "dataset_used": "UTA-RLDD Fold1 only (12 participants, 36 videos)",
+    "stage_a_pilot_data_used_for_ml": false,
+    "participant_leakage_verified_zero": true,
+    "baseline_calibration_modified": false,
+    "protected_assets_verified_unchanged": true
+  },
+  "recommended_next_phase": "Final Project Packaging, System Verification & Academic Defense Preparation (do not expand ML searches or pilot collection)."
+}

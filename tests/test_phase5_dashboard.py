@@ -892,3 +892,201 @@ def test_monitoring_service_missing_face_publishes_none_metrics(tmp_path: Path) 
         assert metrics["alertness_state"] == AlertnessState.UNKNOWN.value
     finally:
         service.stop()
+
+
+def test_monitoring_service_ml_inference_throttling_and_rule_safety(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sklearn.dummy import DummyClassifier
+    from sleepwatch.calibration import save_calibration
+    from sleepwatch.config import DashboardConfig
+    from sleepwatch.ml import CORE_TEMPORAL_FEATURE_NAMES, ModelArtifactBundle, save_model_bundle
+    from sleepwatch.ml.predictor import MLPredictionResult, MLPredictor
+
+    # Save a valid calibration baseline and stub ML model bundle inside tmp_path only
+    calib_path = tmp_path / "neutral_baseline.json"
+    save_calibration(_baseline(), calib_path)
+
+    ml_dir = tmp_path / "models" / "ml"
+    dummy_est = DummyClassifier(strategy="constant", constant="ALERT")
+    import pandas as pd
+
+    x_stub = pd.DataFrame(
+        [{name: 0.25 for name in CORE_TEMPORAL_FEATURE_NAMES} for _ in range(3)]
+    )
+    y_stub = ["ALERT", "SLIGHTLY_DROWSY", "HIGHLY_DROWSY"]
+    dummy_est.fit(x_stub, y_stub)
+    save_model_bundle(
+        ModelArtifactBundle(
+            model_name="stub_ml",
+            estimator=dummy_est,
+            feature_schema_version="1.0",
+            feature_names=CORE_TEMPORAL_FEATURE_NAMES,
+            label_mapping={"target_classes": ["ALERT", "SLIGHTLY_DROWSY", "HIGHLY_DROWSY"]},
+            model_metadata={"model_type": "DummyClassifier"},
+            training_dataset_info={"dataset_version": "stub"},
+            evaluation_metrics={"macro_f1": 0.5},
+        ),
+        models_dir=ml_dir,
+    )
+
+    cfg = SleepWatchConfig(
+        temporal=TemporalConfig(),
+        dashboard=DashboardConfig(sessions_dir=tmp_path / "sessions"),
+    )
+    assert cfg.dashboard.ml_inference_interval_ms == 1_000
+
+    with pytest.raises(ValueError, match="ml_inference_interval_ms"):
+        DashboardConfig(sessions_dir=tmp_path / "sessions", ml_inference_interval_ms=-1)
+
+    service = MonitoringService(
+        config=cfg,
+        session_store=SessionStore(tmp_path / "sessions"),
+        calibration_path=calib_path,
+        ml_models_dir=ml_dir,
+        video_factory=lambda _idx: FakeVideoInput(max_frames=12, frame_delay_s=0.0, step_ms=200),
+        landmarker_factory=lambda _cfg: FakeLandmarker(),
+    )
+    assert service.get_settings_snapshot()["ml_enabled"] is False
+    updated = service.update_settings(ml_enabled=True, ml_model_name="stub_ml")
+    assert updated["ml_enabled"] is True
+    assert updated["ml_inference_interval_ms"] == 1_000
+
+    class _SpyPredictor:
+        def __init__(self, inner: MLPredictor) -> None:
+            self.bundle = inner.bundle
+            self.call_timestamps: list[int] = []
+            self.recorded_labels: list[str] = []
+
+        def predict_from_window(
+            self,
+            summary: Any,
+            frame_history: Any,
+            pipeline: Any = None,
+            baseline: Any = None,
+        ) -> MLPredictionResult:
+            ts = int(summary.timestamp_ms)
+            self.call_timestamps.append(ts)
+            return MLPredictionResult(
+                model_name=self.bundle.model_name,
+                predicted_label="ALERT",
+                probabilities={"ALERT": 0.9, "SLIGHTLY_DROWSY": 0.05, "HIGHLY_DROWSY": 0.05},
+                max_probability=0.9,
+                sufficient_data=len(self.call_timestamps) >= 2,
+                reason=f"eval_at_{ts}",
+                feature_schema_version="1.0",
+            )
+
+    spy_pred = _SpyPredictor(
+        MLPredictor.from_saved_model("stub_ml", models_dir=ml_dir, ml_config=cfg.ml)
+    )
+
+    class _RecordingSpy(SessionRecorder):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            self.observed_records: list[tuple[int, str, str | None]] = []
+
+        def record(self, result: Any, ml_prediction: MLPredictionResult | None = None) -> None:
+            super().record(result, ml_prediction=ml_prediction)
+            self.observed_records.append(
+                (
+                    int(result.features.timestamp_ms),
+                    result.classification.state.value,
+                    None if ml_prediction is None else ml_prediction.reason,
+                )
+            )
+
+    # 1. Deterministic synchronous throttling over frames at ts=0, 200, ..., 2200 ms
+    vid1 = FakeVideoInput(max_frames=12, frame_delay_s=0.0, step_ms=200)
+    vid1.open()
+    lm1 = FakeLandmarker()
+    rec1 = _RecordingSpy(
+        session_id="throttled_sync_1",
+        camera_index=0,
+        inference_mode="EXPERIMENTAL_ML_AND_RULE",
+        ml_model_name="stub_ml",
+        calibrated=True,
+    )
+    service._run_loop(vid1, lm1, _baseline(), spy_pred, rec1)
+
+    assert spy_pred.call_timestamps == [0, 1000, 2000]
+    assert len(rec1.observed_records) == 12
+    # Intermediate frames preserve most recent ML result
+    reasons_by_ts = {ts: reason for ts, _state, reason in rec1.observed_records}
+    assert reasons_by_ts[0] == "eval_at_0"
+    assert reasons_by_ts[400] == "eval_at_0"
+    assert reasons_by_ts[800] == "eval_at_0"
+    assert reasons_by_ts[1000] == "eval_at_1000"
+    assert reasons_by_ts[1600] == "eval_at_1000"
+    assert reasons_by_ts[2000] == "eval_at_2000"
+    assert reasons_by_ts[2200] == "eval_at_2000"
+    # Throttle state cleanly reset when worker finished
+    assert service._last_ml_inference_ts is None
+    assert service._last_ml_prediction is None
+
+    # 2. RuleClassifier UNKNOWN and POSSIBLE_SLEEP never overridden even with ML predicting ALERT
+    class _ClosedAndMissingVideo(FakeVideoInput):
+        def read(self) -> VideoFrame | None:
+            vf = super().read()
+            if vf is not None and vf.frame_index < 2:
+                vf.bgr_frame[0, 0, 0] = 0
+                vf.rgb_frame[0, 0, 2] = 0
+            return vf
+
+    closed_landmarks = _make_synthetic_landmarks(closed=True)
+    lm2 = FakeLandmarker()
+    lm2._landmarks = closed_landmarks
+    vid2 = _ClosedAndMissingVideo(max_frames=26, frame_delay_s=0.0, step_ms=500)
+    vid2.open()
+    spy_pred2 = _SpyPredictor(
+        MLPredictor.from_saved_model("stub_ml", models_dir=ml_dir, ml_config=cfg.ml)
+    )
+    rec2 = _RecordingSpy(
+        session_id="rule_safety_2",
+        camera_index=0,
+        inference_mode="EXPERIMENTAL_ML_AND_RULE",
+        ml_model_name="stub_ml",
+        calibrated=True,
+    )
+    service._run_loop(vid2, lm2, _baseline(), spy_pred2, rec2)
+    states_by_ts = {ts: state for ts, state, _reason in rec2.observed_records}
+    assert states_by_ts[0] == AlertnessState.UNKNOWN.value
+    assert states_by_ts[500] == AlertnessState.UNKNOWN.value
+    assert states_by_ts[11500] == AlertnessState.POSSIBLE_SLEEP.value
+    assert states_by_ts[12000] == AlertnessState.POSSIBLE_SLEEP.value
+    assert spy_pred2.call_timestamps == list(range(0, 13_000, 1_000))
+
+    # 3. Verify interval setting updates and start/stop reset lifecycle deterministically
+    service.update_settings(ml_inference_interval_ms=500)
+    assert service.get_settings_snapshot()["ml_inference_interval_ms"] == 500
+    call_log: list[int] = []
+    orig_predict = MLPredictor.predict_from_window
+
+    def _wrapped_predict(
+        self_pred: MLPredictor,
+        summary: Any,
+        frame_history: Any,
+        pipeline: Any = None,
+        baseline: Any = None,
+    ) -> MLPredictionResult:
+        call_log.append(int(summary.timestamp_ms))
+        return orig_predict(self_pred, summary, frame_history, pipeline=pipeline, baseline=baseline)
+
+    monkeypatch.setattr(MLPredictor, "predict_from_window", _wrapped_predict)
+
+    service.start(camera_index=0)
+    try:
+        deadline = time.time() + 3.0
+        while time.time() < deadline:
+            snap = service.get_state_snapshot()
+            if snap["status"] == "IDLE":
+                break
+            time.sleep(0.02)
+    finally:
+        service.stop()
+
+    assert call_log == [0, 600, 1200, 1800]
+    assert service._last_ml_inference_ts is None
+    assert service._last_ml_prediction is None
+

@@ -69,15 +69,29 @@ class ZeroBlinkDurationImputer(BaseEstimator, TransformerMixin):
         self.blink_duration_col = blink_duration_col
         self.zero_value = zero_value
 
+    def __setstate__(self, state: dict[str, object]) -> None:
+        """Restore pickled instances safely, backfilling attributes added after V1."""
+        self.__dict__.update(state)
+        self.__dict__.setdefault("feature_names", CORE_TEMPORAL_FEATURE_NAMES)
+        self.__dict__.setdefault("blink_count_col", "blink_count")
+        self.__dict__.setdefault("blink_rate_col", "blink_rate_per_min")
+        self.__dict__.setdefault("blink_duration_col", "avg_blink_duration_ms")
+        self.__dict__.setdefault("zero_value", 0.0)
+
     def _resolve_indices(self, columns: list[str] | tuple[str, ...] | None = None) -> tuple[int | None, int | None]:
-        names = list(columns) if columns is not None else list(self.feature_names)
-        if self.blink_count_col in names:
-            blink_idx: int | None = names.index(self.blink_count_col)
-        elif self.blink_rate_col in names:
-            blink_idx = names.index(self.blink_rate_col)
+        feature_names = getattr(self, "feature_names", CORE_TEMPORAL_FEATURE_NAMES)
+        blink_count_col = getattr(self, "blink_count_col", "blink_count")
+        blink_rate_col = getattr(self, "blink_rate_col", "blink_rate_per_min")
+        blink_duration_col = getattr(self, "blink_duration_col", "avg_blink_duration_ms")
+
+        names = list(columns) if columns is not None else list(feature_names)
+        if blink_count_col in names:
+            blink_idx: int | None = names.index(blink_count_col)
+        elif blink_rate_col in names:
+            blink_idx = names.index(blink_rate_col)
         else:
             blink_idx = None
-        dur_idx = names.index(self.blink_duration_col) if self.blink_duration_col in names else None
+        dur_idx = names.index(blink_duration_col) if blink_duration_col in names else None
         return blink_idx, dur_idx
 
     def fit(self, X: Any, y: Any = None) -> ZeroBlinkDurationImputer:

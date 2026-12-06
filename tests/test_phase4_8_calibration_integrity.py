@@ -360,6 +360,7 @@ def test_yaw_roll_signed_parity_and_symmetric_oscillation_contract(tmp_path: Pat
             return super().predict(X)
 
         def predict_proba(self, X: Any) -> Any:
+            self.last_input = X.copy()
             return super().predict_proba(X)
 
     spy = _SpyEstimator()

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 import sys
 
@@ -15,6 +14,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from sleepwatch.config import DATA_PROCESSED_DIR, ML_MODELS_DIR, ML_OUTPUTS_DIR
+from sleepwatch.ml.data_splitter import DataSplitError, load_split_assignments
 from sleepwatch.ml.evaluate import (
     evaluate_estimator,
     evaluate_video_level_aggregation,
@@ -22,10 +22,12 @@ from sleepwatch.ml.evaluate import (
 )
 from sleepwatch.ml.model_manager import ModelArtifactError, load_model_bundle
 
+DEFAULT_SPLIT_JSON_PATH = ML_OUTPUTS_DIR / "fold1_cv_split_assignments.json"
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Evaluate a saved SLEEPWATCH AI ML model on held-out test participants."
+        description="Evaluate a saved SLEEPWATCH AI ML model on held-out or CV fold test participants."
     )
     parser.add_argument(
         "--model-name",
@@ -41,8 +43,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--split-json",
         type=Path,
-        default=ML_OUTPUTS_DIR / "baseline_evaluation_split_assignments.json",
-        help="Split assignments JSON specifying test_groups so training participants are excluded.",
+        default=DEFAULT_SPLIT_JSON_PATH,
+        help="Split assignments JSON ('test_groups' held-out split or 'folds' CV assignments).",
+    )
+    parser.add_argument(
+        "--fold",
+        type=int,
+        default=None,
+        help="Optional CV fold_index when evaluating a 'folds' split assignments JSON.",
     )
     parser.add_argument(
         "--report-name",
@@ -59,23 +67,34 @@ def main() -> int:
         return 1
     if not args.split_json.exists():
         print(f"[ERROR] Split assignments JSON not found: {args.split_json}")
-        print("        Provide --split-json to ensure evaluation runs strictly on held-out test participants.")
+        print("        Provide --split-json to ensure evaluation runs strictly on designated test participants.")
         return 1
 
     try:
         bundle = load_model_bundle(args.model_name, models_dir=ML_MODELS_DIR)
-        split_payload = json.loads(args.split_json.read_text(encoding="utf-8"))
-        test_groups = {str(g) for g in split_payload.get("test_groups", [])}
-        group_col = str(split_payload.get("group_col", "participant_id"))
+        resolved_split = load_split_assignments(args.split_json, fold_index=args.fold)
+        test_groups = set(resolved_split.test_groups)
+        group_col = resolved_split.group_col
 
         df = pd.read_csv(
             args.features_csv,
             dtype={"sample_id": str, "participant_id": str, "session_id": str},
         )
+        if group_col not in df.columns:
+            print(f"[ERROR] Group column '{group_col}' not found in features CSV: {args.features_csv}")
+            return 1
         test_df = df[df[group_col].astype(str).isin(test_groups)].reset_index(drop=True)
         if test_df.empty:
-            print("[ERROR] No matching held-out test rows found for test_groups in split JSON.")
+            print("[ERROR] No matching test rows found for selected split groups in split JSON.")
             return 1
+
+        if resolved_split.split_format == "cv_folds":
+            print(
+                "[INFO] Using CV fold assignment schema "
+                f"(fold={resolved_split.fold_index if resolved_split.fold_index is not None else 'all'}, "
+                f"participants={len(test_groups)}). Verify evaluated bundle is out-of-sample "
+                "(final full-fit bundles include training participants)."
+            )
 
         ev = evaluate_estimator(
             model_name=bundle.model_name,
@@ -98,22 +117,18 @@ def main() -> int:
         report_path = save_evaluation_report(
             evaluations=evals,
             dataset_metadata=bundle.training_dataset_info,
-            split_metadata={
-                "group_col": group_col,
-                "test_groups": sorted(test_groups),
-                "split_json": str(args.split_json),
-            },
+            split_metadata=resolved_split.to_split_metadata(),
             outputs_dir=ML_OUTPUTS_DIR,
             report_name=args.report_name,
         )
-        print(f"[OK] Evaluated '{bundle.model_name}' on {len(test_df)} held-out window(s):")
+        print(f"[OK] Evaluated '{bundle.model_name}' on {len(test_df)} window(s):")
         print(f"     Window-level -> Acc: {ev.accuracy:.3f} | Balanced Acc: {ev.balanced_accuracy:.3f} | Macro F1: {ev.macro_f1:.3f}")
         if video_ev is not None:
             print(f"     Video-level  -> Acc: {video_ev.accuracy:.3f} | Balanced Acc: {video_ev.balanced_accuracy:.3f} | Macro F1: {video_ev.macro_f1:.3f}")
         print(ev.classification_report_text)
         print(f"Saved report: {report_path}")
         return 0
-    except (ModelArtifactError, ValueError, KeyError) as exc:
+    except (ModelArtifactError, DataSplitError, ValueError, KeyError) as exc:
         print(f"[ERROR] {exc}")
         return 1
 

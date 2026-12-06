@@ -1,255 +1,199 @@
 # SLEEPWATCH AI
 
-An academic computer vision and temporal modeling prototype for real-time seated webcam attentiveness and visible drowsiness indicator estimation using MediaPipe Face Landmarker, OpenCV, and Scikit-learn.
+**Non-Clinical Research Prototype for Real-Time Alertness & Meeting Fatigue Monitoring**
 
-> **Research & Non-Medical Disclaimer**
-> - SLEEPWATCH AI is an educational and research software prototype — **not a clinically validated diagnostic or medical device**, and not an overnight polysomnography or sleep-staging system.
-> - **Rule-based temporal monitoring remains the primary monitoring approach.**
-> - **UTA-RLDD Fold1 is only a partial dataset subset** used in exploratory experiments; existing ML results are **exploratory only** and do not establish cross-subject or real-world meeting generalization.
-> - **Calibration thresholds have not been approved for optimization**, and production calibration constants remain frozen pending authentic multi-subject pilot evidence.
-> - The **Phase 4.1.9 calibration pilot infrastructure is strictly separate from production monitoring** and does not automatically load pilot recordings into live monitoring.
+> [!IMPORTANT]
+> **Academic Scope & Clinical Disclaimer**  
+> SLEEPWATCH AI is an academic software and research prototype designed for real-time webcam monitoring of observable alertness cues (eye aspect ratio, mouth aspect ratio, head pose, blinks, prolonged closures, yawns, and head nods). It is **NOT** a medical device, **NOT** a clinical diagnostic tool, **NOT** a substitute for polysomnography or clinical sleep evaluation, and **NOT** validated or certified for safety-critical drowsiness detection (including driving or industrial control). **`POSSIBLE_SLEEP`** is strictly a heuristic warning threshold triggered by sustained eye closure and related visual cues—it does not detect physiological sleep.  
+> **Stage B Pilot Data Collection is on HOLD / NOT AUTHORIZED**, and **no ML model is approved for automated production decisions** (`NO_ML_MODEL_APPROVED_FOR_PRODUCTION_DECISIONS`).
 
 ---
 
-## 1. Project Overview
+## 1. Final Project Status Snapshot
 
-**SLEEPWATCH AI** estimates visible facial and behavioral alertness cues (`ALERT`, `SLIGHTLY_DROWSY`, `HIGHLY_DROWSY`, `POSSIBLE_SLEEP`, `UNKNOWN`) locally on a desktop or laptop webcam without uploading video or telemetry to cloud services. Its runtime emphasizes temporal integrity (millisecond interval clipping, explicit missing-face propagation without zero-imputation), interpretable rule-based hysteresis classification, and transparent audit tooling for studying calibration and cross-subject generalization limits.
+| Subsystem | Final Status | Key Verified Evidence |
+|---|---|---|
+| **Core Vision & Temporal Pipeline (Phases 1–3)** | Complete & Operational | `VideoInput` -> `FaceLandmarkerWrapper` (478 landmarks + transformation matrix) -> `FeatureExtractor` -> `NeutralCalibrator` -> `TemporalAnalysisPipeline` -> hysteresis-stabilized `RuleClassifier` (`ALERT`, `SLIGHTLY_DROWSY`, `HIGHLY_DROWSY`, `POSSIBLE_SLEEP`, `UNKNOWN`). |
+| **Monitoring Dashboard & Session Store (Phases 5–6)** | Complete & Verified | Loopback HTTP + MJPEG server (`127.0.0.1`, port `8050` default), default **`ml_enabled = False`** (`RULE_BASED` primary decision maker), `1,000 ms` ML advisory throttling (`ml_inference_interval_ms`), camera disconnect `ERROR` handling, graceful shutdown, and CSV/JSON session exports under `outputs/sessions/`. |
+| **Calibration Pilot & Stage A (Phase 4.9–4.1.10)** | **`STAGE A CLOSED — LIMITED TECHNICAL PILOT`** | `6` completed recordings across `4` recorded IDs (`3–4` biological participants due to unresolved `P004` identity), `2,478` observations (`2,120` valid measurements, `85.55%`), `0` corrupted directories, `0` raw `.avi`/`.mp4` video files, `4` ACCEPTED / `2` REJECTED calibrations; **`Stage B` remains on HOLD / NOT AUTHORIZED**. |
+| **ML Research & Model Selection (Phases 4, 4.2b–4.2d)** | **Research Frozen** (`NO_ML_MODEL_APPROVED_FOR_PRODUCTION_DECISIONS`) | UTA-RLDD Fold 1 grouped evaluation (`12` participants, `36` videos): **`V1`** is retained solely as a leaked historical artifact; **`V2.1`** (`13` independent features, RF Video Acc `0.4167`, Macro F1 `0.4182`) is the **frozen offline reference**; **`V2.2`** is an isolated offline compact-feature research experiment only. |
+| **Smart Audio & Offline Voice Alerts (Phases 7.1–7.5)** | Complete & Verified | Decoupled `AlertStateManager` + non-blocking `AudioEngine` (`WinsoundAudioBackend` tones) + local offline Windows `System.Speech` SAPI announcements (`WindowsSapiSpeechAnnouncer`); disabled by default (`audio_enabled = False`, `speech_enabled = False`, `muted = False`), driven strictly by authoritative `RuleClassifier` (`HIGHLY_DROWSY` / `POSSIBLE_SLEEP`), live dashboard `/api/audio*` controls without camera restart. |
 
-## 2. Project Objectives
+---
 
-1. **Real-Time Interpretable Monitoring**: Track bilateral Eye Aspect Ratio (EAR), Mouth Aspect Ratio (MAR), 3D-to-2D head pose (pitch, yaw, roll via `solvePnP`), PERCLOS, blink dynamics, yawning cues, and head nods over sliding 30-second temporal windows.
-2. **Local Privacy-First Analytics**: Keep all video frame capture, inference, session timelines, and optional pilot calibration acquisition 100% on-device.
-3. **Rigorous ML & Calibration Auditing**: Prevent temporal leakage, participant leakage, proxy-calibration contamination, and missing-data distortion through Schema `V2.1` separation of calibration-independent vs. baseline-dependent features (`NaN` when uncalibrated).
-4. **Controlled Empirical Calibration Readiness**: Provide isolated acquisition and exploratory quality reporting (`scripts/calibration_pilot/`) so authentic participant neutral-baseline captures can be studied before making any production threshold changes.
+## 2. Clean Installation & Environment Setup (Python 3.11)
 
-## 3. Main Features
+Verified environment: **Windows**, **Python `3.11.9`**, isolated virtual environment `.venv`.
 
-- **Geometric Facial Extraction (`src/sleepwatch/features/`)**: 6-point left/right/average EAR, inner-lip MAR, and canonical 6-point `solvePnP` head pose estimation returning explicit `None` when landmarks or tracking fail.
-- **Interval-Bounded Temporal Pipeline (`src/sleepwatch/temporal/`)**: Rolling time-window history (`TemporalTracker`), hysteresis-gated `BlinkDetector`, `YawnDetector`, `HeadNodDetector`, time-weighted `PERCLOSCalculator`, and `WindowAnalyzer`.
-- **Authoritative Rule Classifier (`src/sleepwatch/classification/`)**: Deterministic 5-state classification (`RuleClassifier`) with escalation/recovery persistence timers and explicit `UNKNOWN` gating on excessive face dropout or short valid observation time.
-- **Local Web Dashboard & Session History (`src/sleepwatch/dashboard/`)**: Standard-library `ThreadingHTTPServer` + MJPEG preview stream + Vanilla HTML/CSS/JS analytics UI with 4 live/post-session Canvas2D charts and atomic CSV/JSON exports.
-- **ML Benchmarking & Generalization Audits (`src/sleepwatch/ml/`)**: Participant-disjoint `StratifiedGroupKFold` training/evaluation scripts, Schema `V1` / `V2.0` / `V2.1` extraction, and experimental baselines kept off by default in production.
-- **Personal Calibration & Integrity Tooling (`src/sleepwatch/calibration.py`)**: Multi-stage MAD outlier-filtered neutral calibration with separated accepted-reference vs. continuous-pose-oscillation checks, time-and-sample progress tracking (`CalibrationProgress`), and detailed stability diagnostics.
-- **Isolated Pilot Acquisition Tool (`scripts/calibration_pilot/`)**: Standalone UI (`run_pilot_ui.py`), CLI capture (`acquire.py`), and quality analyzer (`analyze.py`) supporting anonymous IDs, Stage A/Stage B separation, repeat sessions, monotonic timestamp audit logs, and opt-in-only local consent controls.
+### 2.1 Create Virtual Environment & Install Dependencies
 
-## 4. System Architecture
-
-### Production Live Monitoring Flow (`src/sleepwatch/`)
-
-```text
-launch_sleepwatch.bat / scripts/run_dashboard.py (Pre-flight readiness & directory setup)
-  └─> SleepWatchDashboardServer (http://127.0.0.1:8050, ThreadingHTTPServer + MJPEG)
-        └─> MonitoringService (single worker thread + exclusive webcam ownership)
-              ├─> VideoInput (OpenCV VideoCapture, monotonic ms clock, BGR -> RGB)
-              ├─> FaceLandmarkerWrapper (models/face_landmarker.task, VIDEO mode)
-              ├─> FeatureExtractor (left/right/avg EAR, MAR, solvePnP pitch/yaw/roll)
-              ├─> CalibrationBaseline (read-only optional outputs/calibration/neutral_baseline.json)
-              ├─> TemporalAnalysisPipeline (30s sliding window, Blink/Yawn/HeadNod/PERCLOS)
-              ├─> RuleClassifier [Primary Classifier: ALERT..POSSIBLE_SLEEP..UNKNOWN]
-              ├─> [Optional Experimental Off by Default] MLPredictor (models/ml/*)
-              └─> SessionRecorder -> SessionStore (atomic local CSV/JSON to outputs/sessions/)
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+pip check
 ```
 
-### Isolated Calibration Pilot Flow (`scripts/calibration_pilot/`)
+> [!NOTE]
+> `pyproject.toml` configures pytest (`pythonpath = ["src"]`, `testpaths = ["tests"]`). Standalone scripts in `scripts/` insert `src/` onto `sys.path` directly, so no editable install is required beyond installing `requirements.txt`.
 
-```text
-scripts/calibration_pilot/run_pilot_ui.py (http://127.0.0.1:8055) / acquire.py
-  └─> PilotAcquisitionService (separate lifecycle, never auto-loaded by MonitoringService)
-        ├─> Reuses VideoInput, FaceLandmarkerWrapper, FeatureExtractor
-        ├─> Shadow Read-Only Observer: NeutralCalibrator (diagnostic comparison only)
-        ├─> TimestampAuditTracker (logs duplicate/non-monotonic/invalid timestamps without silent discard)
-        └─> PilotStorage + Analyzer -> outputs/calibration_pilot/participants/Pxxx/sessions/Sxxx/recordings/Rxxx/
+### 2.2 Download Required MediaPipe Face Landmarker Bundle
+
+```powershell
+.\.venv\Scripts\python.exe scripts/download_model.py
 ```
 
-## 5. Technologies Used
+Expected local asset: `models/face_landmarker.task` (`3,758,596` bytes; git-ignored, fetched directly from Google Storage).
 
-- **Language Runtime**: Python `3.11` (`>=3.11,<3.12`)
-- **Vision & Landmarks**: MediaPipe Tasks Face Landmarker (`mediapipe>=0.10.14`, OpenCV via `opencv-contrib-python` bundled with MediaPipe)
-- **Numerical & ML Tooling**: NumPy (`>=1.26.0`), Pandas (`>=2.1.0`), Scikit-learn (`>=1.4.0`), Matplotlib (`>=3.8.0`)
-- **Web Interface**: Python standard-library `http.server.ThreadingHTTPServer`, MJPEG streaming, Vanilla HTML5/CSS3/ES6 + Canvas2D (zero external frontend frameworks or CDNs)
-- **Testing**: `pytest>=8.0.0` (headless synthetic streams and in-process HTTP dispatch tests)
+### 2.3 Verify Environment, Webcam, and Launch Pre-Flight Checks
 
-## 6. Project Directory Structure
+```powershell
+# Verify Python packages, MediaPipe model, and IMAGE/VIDEO smoke tests
+.\.venv\Scripts\python.exe scripts/check_env.py
+
+# Optional: verify physical webcam index 0 capture (640x480)
+.\.venv\Scripts\python.exe scripts/check_env.py --check-webcam
+
+# Verify dashboard startup pre-flight without opening server/webcam
+.\.venv\Scripts\python.exe scripts/run_dashboard.py --check-only
+
+# Verify isolated Stage A pilot acquisition UI pre-flight
+.\.venv\Scripts\python.exe scripts/calibration_pilot/run_pilot_ui.py --check-only --pilot-dir outputs/calibration_pilot
+```
+
+---
+
+## 3. Running SLEEPWATCH AI
+
+### Option A — Windows Batch Launcher
+
+```cmd
+launch_sleepwatch.bat
+```
+
+Checks for `.venv`, runs startup readiness checks inside `scripts/run_dashboard.py`, and launches the local monitoring dashboard at `http://127.0.0.1:8050` (accepts pass-through flags such as `--port 8055` or `--check-only`).
+
+### Option B — PowerShell CLI Launcher
+
+```powershell
+.\.venv\Scripts\python.exe scripts/run_dashboard.py
+```
+
+Useful options: `--host 127.0.0.1`, `--port 8050`, `--camera-index 0`, `--no-browser`, `--check-only`.
+
+### Operational Behavior & Privacy Guarantees
+
+- **Primary Inference Mode (`RULE_BASED`):** Starts with `ml_enabled = False` and keeps rule-based temporal classification as the sole primary decision source (`UNKNOWN`, `ALERT`, `SLIGHTLY_DROWSY`, `HIGHLY_DROWSY`, `POSSIBLE_SLEEP`).
+- **ML Advisory Role:** Optional ML predictions (`models/ml/logistic_regression` or `random_forest`) are disabled by default, throttled (`ml_inference_interval_ms = 1000`), and displayed strictly as secondary advisory telemetry when enabled.
+- **Privacy by Design:** Only loopback `127.0.0.1` HTTP binding; raw webcam video is **never** written to `.avi` or `.mp4` files. Session logs save only numeric/JSON/CSV summaries under `outputs/sessions/`.
+- **Fail-Closed Handling:** Insufficient valid window time (`< 10s`), high missing-face percentage, or face dropout (`> 3s` absent) transitions safely to `UNKNOWN`. Camera stream disconnect triggers `status = "ERROR"`, closes hardware capture cleanly, and preserves session history.
+- **Smart Audio & Offline Voice Defaults (`RULE_BASED`-Only):** Audio tones (`audio_enabled = False`) and offline Windows SAPI spoken guidance (`speech_enabled = False`) start disabled by default (`muted = False`) and react solely to authoritative `RuleClassifier` alerts (`HIGHLY_DROWSY -> WARNING`, `POSSIBLE_SLEEP -> CRITICAL`); `ALERT`, `SLIGHTLY_DROWSY`, `UNKNOWN`, camera disconnects, mutes, and disables silence playback immediately. ML predictions never trigger audio.
+
+---
+
+## 4. Repository Architecture & Key Documentation
 
 ```text
 SLEEPWATCHAI/
-├── launch_sleepwatch.bat          # Windows double-click launcher targeting .venv
-├── pyproject.toml                 # Package & pytest configuration (Python 3.11)
-├── requirements.txt               # Core dependencies (keeps cv2 namespace clean on Windows)
-├── README.md                      # Project overview, setup, limitations & disclaimers
-├── .gitignore                     # Excludes raw data, model binaries, sessions, logs, local paths
-├── src/sleepwatch/
-│   ├── __init__.py                # Package version (0.1.0)
-│   ├── config.py                  # Config dataclasses & frozen calibration/temporal settings
-│   ├── video_io.py                # OpenCV camera/video wrapper with monotonic timestamps
-│   ├── face_landmarker.py         # MediaPipe FaceLandmarker Tasks API wrapper
-│   ├── calibration.py             # NeutralCalibrator, MAD filtering, CalibrationProgress
-│   ├── features/                  # eye_features.py, mouth_features.py, head_pose.py, feature_extractor.py
-│   ├── temporal/                  # pipeline.py, blink/yawn/head_nod detectors, perclos.py, window_analyzer.py
-│   ├── classification/            # RuleClassifier (primary rule-based alertness classifier)
-│   ├── ml/                        # Schema V1/V2/V2.1 feature_builder, splitter, train, evaluate, predictor
-│   └── dashboard/                 # monitor_service.py, server.py, session_store.py, web/*
+├── launch_sleepwatch.bat               # Windows one-click launcher
+├── pyproject.toml                      # Project metadata & pytest configuration
+├── requirements.txt                    # Verified Python 3.11 dependencies
+├── models/
+│   ├── face_landmarker.task            # MediaPipe FaceLandmarker float16 asset (downloaded)
+│   └── ml/                             # Frozen V1 & V2.1 offline ML artifacts (advisory/reference only)
 ├── scripts/
-│   ├── download_model.py          # Downloads official MediaPipe face_landmarker.task bundle
-│   ├── check_env.py               # Verifies Python, packages, and Face Landmarker load
-│   ├── run_dashboard.py           # Launches production local web dashboard (127.0.0.1:8050)
-│   ├── benchmark_pipeline.py      # Measures CPU, memory & frame latency metrics
-│   ├── build_dataset_manifest.py  # Inspects & builds UTA-RLDD local video manifest
-│   ├── extract_ml_features.py     # Extracts Schema V1/V2/V2.1 window CSVs & metadata
-│   ├── train_ml_baselines.py      # Trains local baseline Logistic Regression & Random Forest models
-│   ├── run_phase4_5_v2_1.py       # Runs Schema V2.1 5-fold grouped CV baseline experiment
-│   ├── run_phase4_6_generalization_audit.py  # Variance decomposition & bias audit script
-│   └── calibration_pilot/         # Isolated Phase 4.1.9 calibration pilot UI, CLI & analyzer
-│       ├── run_pilot_ui.py        # Launches local Pilot Acquisition UI (127.0.0.1:8055)
-│       ├── acquire.py             # CLI calibration capture utility
-│       ├── analyze.py             # Standalone exploratory quality report generator
-│       ├── analyzer.py, capture.py, models.py, server.py, storage.py, web/*
-├── tests/                         # 120 automated tests (Phases 1–6 + 4.8 + 4.9, no webcam needed)
-├── docs/                          # Phase 4 methodology/dataset audits, Phase 5 UI, Phase 6 validation
-├── data/                          # Raw datasets, manifests & extracted feature tables (gitignored)
-│   ├── raw/                       # Place local UTA-RLDD videos manually (never committed)
-│   ├── manifests/                 # Local generated video manifests (ignored)
-│   └── processed/                 # Local derived feature CSVs & metadata JSONs (ignored)
-├── models/                        # Downloaded .task model & trained .joblib binaries (ignored)
+│   ├── run_dashboard.py                # Primary local monitoring dashboard launcher
+│   ├── check_env.py                    # Environment & webcam hardware diagnostic
+│   ├── benchmark_pipeline.py           # MediaPipe, temporal pipeline & HTTP state benchmark
+│   ├── download_model.py               # MediaPipe model downloader
+│   ├── evaluate_ml.py                  # Held-out & grouped-CV ML evaluator
+│   ├── compare_classifiers.py          # RuleClassifier vs saved ML comparator
+│   ├── run_v2_2_experiment.py          # Isolated Phase 4.2c V2.2 offline runner
+│   └── calibration_pilot/              # Isolated Phase 4.1.9/4.1.10 pilot UI (metadata/CSV only)
+├── src/sleepwatch/
+│   ├── config.py                       # Thresholds, audio/ML defaults, and validators
+│   ├── video_io.py                     # OpenCV VideoCapture wrapper & BGR->RGB conversion
+│   ├── face_landmarker.py              # MediaPipe FaceLandmarkerWrapper (IMAGE/VIDEO)
+│   ├── features/                       # EAR, MAR, and SolvePnP/matrix head pose extraction
+│   ├── calibration.py                  # NeutralCalibrator (pose/blink gating & outlier trimming)
+│   ├── temporal/                       # Rolling tracker, PERCLOS, blink/yawn/nod detectors, pipeline
+│   ├── classification/                 # Hysteresis-stabilized RuleClassifier & AlertnessState
+│   ├── audio/                          # AlertStateManager, AudioEngine, WAV tones & offline SAPI speech
+│   ├── dashboard/                      # MonitoringService, ThreadingHTTPServer, SessionStore, Web UI
+│   └── ml/                             # UTA-RLDD manifest, V1/V2.1/V2.2 schemas, SGKF/LOPO eval
+├── tests/                              # 163 automated tests covering Phases 1–7.4 & 4.2b/4.2c
 └── outputs/
-    ├── ml/                        # Clean research reports, audit CSVs & evaluation plots
-    ├── sessions/                  # Local live monitoring sessions (gitignored)
-    ├── calibration/               # Personal neutral_baseline.json (gitignored)
-    └── calibration_pilot/         # Isolated pilot participant captures & summaries (gitignored)
+    ├── final_project/                  # Final packaging, architecture/guide, defense & Phase 7.1–7.5 reports
+    ├── ml/phase4_10_stage_a/           # Stage A Limited Technical Pilot closure & quality reviews
+    ├── ml/phase4_2_ml_development/     # Phase 4.2 ML audit & 4.2b runtime hardening report
+    ├── ml/phase4_2_v2_2/               # Phase 4.2c isolated V2.2 experiment report & outputs
+    └── ml/phase4_2d_final_selection/   # Phase 4.2d frozen ML model selection, card & limitations
 ```
 
-## 7. Installation Instructions
+### Detailed Final Project Documents
 
-### Prerequisites
-- **Python `3.11`** (strictly `>=3.11,<3.12`; official `mediapipe` Windows wheels do not support Python `3.13`).
-- Local desktop webcam (only required for live webcam capture; all `120` automated tests run headless without camera hardware).
+- **[System Architecture, Installation & User Guide](outputs/final_project/system_architecture_and_user_guide.md)** — End-to-end architecture diagrams, module contracts, setup, dashboard usage, and reproducibility instructions.
+- **[Academic Defense Package](outputs/final_project/academic_defense_package.md)** — Methodology evolution (`V1 -> V2.1 -> V2.2 -> Stage A -> Phase 4.2d`), verified benchmark & evaluation tables, scope boundaries, and examiner Q&A.
+- **[Final Project Readiness Report](outputs/final_project/final_project_readiness_report.md)** — Complete verification audit across environment, live webcam, MediaPipe, HTTP/MJPEG dashboard, disconnect/shutdown, Stage A closure, ML freeze, and `pytest`.
+- **[Phase 4.2d Final ML Selection](outputs/ml/phase4_2d_final_selection/final_ml_model_selection_report.md)**, **[ML Model Card](outputs/ml/phase4_2d_final_selection/final_ml_model_card.md)**, and **[ML Limitations](outputs/ml/phase4_2d_final_selection/final_ml_limitations.md)**.
+- **[Stage A Closure Signoff](outputs/ml/phase4_10_stage_a/stage_a_closure_signoff.md)** and **[Stage A Limitations](outputs/ml/phase4_10_stage_a/stage_a_limitations.md)**.
 
-### Environment & Model Setup (Windows PowerShell)
+---
 
-```powershell
-# 1. Create and activate the Python 3.11 virtual environment
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+## 5. Frozen ML & Stage A Research Summary
 
-# 2. Verify Python interpreter inside .venv
-python -c "import sys; print(sys.executable); print(sys.version)"
+### 5.1 ML Experimental Findings (UTA-RLDD Fold 1, `12` Participants, `36` Videos)
 
-# 3. Install dependencies without upgrading/adding conflicting opencv-python packages
-#    (mediapipe bundles opencv-contrib-python; installing opencv-python separately can corrupt cv2 on Windows)
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m pip check
+| Model / Experiment | Protocol & Features | Video Accuracy | Video Macro F1 | Highly-Drowsy -> Alert | Research Status |
+|---|---|---|---|---|---|
+| **V1 Random Forest** | Leaked window-level baseline (`17` features) | `0.4167` | `0.3956` | `3 / 12` | Historical baseline only (contaminated split) |
+| **V1 Logistic Regression** | Leaked window-level baseline (`17` features) | `0.4722` | `0.4735` | `3 / 12` | Historical baseline only (contaminated split) |
+| **V2.1 Random Forest (Frozen Ref)** | Participant-grouped SGKF (`13` clean features) | **`0.4167`** | **`0.4182`** | **`2 / 12`** | **Frozen Offline ML Reference** (`CM = [[6,4,2],[5,4,3],[2,5,5]]`) |
+| **V2.1 Matched V1-Split RF** | V2.1 features re-run on V1 split | `0.4167` | `0.4181` | `2 / 12` | Confirms minimal metric shift under clean features |
+| **V2.2 Config B RF** | `sgkf_v21_primary` (exploratory compact set) | `0.4722` | `0.4375` | `5 / 12` | Exploratory only — did not beat constrained V2.1 RF on `sgkf_fold1_canonical` or `lopo_supplementary`, higher dangerous `HD -> ALERT` errors |
 
-# 4. Download the official MediaPipe Face Landmarker model bundle (~3.6 MB) into models/
-python scripts/download_model.py
+- **Final Decision (`final_ml_decision.json`):** **`NO_ML_MODEL_APPROVED_FOR_PRODUCTION_DECISIONS`**. All tested ML models hover around `~41.7%–47.2%` across `12` UTA-RLDD participants, with elevated `HIGHLY_DROWSY -> ALERT` confusion on compact schemas. `RuleClassifier` remains the sole production classifier.
 
-# 5. Run environment & model verification
-python scripts/check_env.py
-```
+### 5.2 Stage A Technical Pilot Closure (`outputs/ml/phase4_10_stage_a/`)
 
-If using editable package installation with `pyproject.toml`:
-```powershell
-python -m pip install --no-deps -e .
-```
+- **Designation:** **`STAGE A CLOSED — LIMITED TECHNICAL PILOT`**
+- **Recorded Corpus:** `6` recordings across `4` participant IDs (`P001` x2 sessions, `P002` x1, `P003` x2 camera-position runs `laptop_low` vs `eye_level`, `P004` x1 unconfirmed biological identity -> true count `3–4` participants).
+- **Integrity & Privacy:** `2,478` observations, `2,478` valid timestamps, `2,120` valid measurements (`85.55%`), `0` corrupted directories, `0` raw `.avi`/`.mp4` video files, `4` calibration `ACCEPTED` and `2` `REJECTED`.
+- **Disposition:** Stage A pilot data is strictly diagnostic/observational and **never** merged into ML training; **Stage B remains on HOLD / NOT AUTHORIZED**.
 
-### Optional Local ML Artifact Regeneration
-Large datasets (`data/raw/`) and trained `.joblib` binaries (`models/ml/`) are excluded from Git. To reproduce the local dataset manifest, feature CSVs, and exploratory models after downloading UTA-RLDD locally:
-1. Place UTA-RLDD Fold directories manually under `data/raw/uta_rldd/` (for academic research use only under the dataset authors' license).
-2. Inspect and build manifest: `python scripts/build_dataset_manifest.py --inspect-only --input-dir data/raw/uta_rldd` then `python scripts/build_dataset_manifest.py`.
-3. Extract Schema `2.1` uncalibrated features: `python scripts/extract_ml_features.py --schema-version 2.1 --target-fps 15`.
-4. Run exploratory grouped CV evaluation: `python scripts/run_phase4_5_v2_1.py` (or V1 baselines via `scripts/train_ml_baselines.py`).
+---
 
-## 8. How to Launch the Application
+## 6. Verification, Benchmarks & Reproducibility Commands
 
-### Production Rule-Based Dashboard (`http://127.0.0.1:8050`)
-
-- **Windows Launcher**: Double-click [launch_sleepwatch.bat](launch_sleepwatch.bat).
-- **PowerShell CLI**:
-  ```powershell
-  .\.venv\Scripts\Activate.ps1
-  python scripts/run_dashboard.py --check-only   # Pre-flight readiness check
-  python scripts/run_dashboard.py                # Starts local UI & opens browser
-  ```
-  Useful flags: `--no-browser`, `--port 8050`, `--camera-index 0`. Press `Ctrl+C` cleanly to release camera and close resources.
-
-### Calibration Pilot Acquisition UI (`http://127.0.0.1:8055`)
-
-Strictly isolated from the production monitoring dashboard (for research pilot collection only):
-```powershell
-.\.venv\Scripts\Activate.ps1
-python scripts/calibration_pilot/run_pilot_ui.py --check-only --pilot-dir outputs/calibration_pilot
-python scripts/calibration_pilot/run_pilot_ui.py
-```
-
-## 9. How to Run Tests & Benchmarks
-
-No physical webcam is required for verification:
+### Automated Test Suite
 
 ```powershell
-# Run complete automated suite (120 tests across Phases 1–6, 4.8, and 4.9)
 .\.venv\Scripts\python.exe -m pytest -v
-
-# Run reproducible performance, CPU, memory, and dashboard HTTP latency benchmark
-.\.venv\Scripts\python.exe scripts\benchmark_pipeline.py
 ```
 
-See [docs/PHASE5_DASHBOARD.md](docs/PHASE5_DASHBOARD.md) and [docs/PHASE6_SYSTEM_VALIDATION.md](docs/PHASE6_SYSTEM_VALIDATION.md) for API specifications and latency profiles.
+Latest verified test suite scope (`163` automated tests across `tests/test_phase1_core.py` through `tests/test_phase7_4_voice_alerts.py`, including Phase 4.2b/4.2c hardening/experiment suites and Smart Audio Alert Phases 7.1–7.4) is documented in `outputs/final_project/phase7_5_final_validation_report.md` and `outputs/final_project/final_project_readiness_report.md`.
 
-## 10. Dataset Information, Availability & Limitations
+### Performance Benchmark
 
-### Dataset and Model Availability (What Is Excluded & How to Obtain/Reproduce)
+```powershell
+.\.venv\Scripts\python.exe scripts/benchmark_pipeline.py
+```
 
-To respect dataset licensing restrictions, user privacy, and repository size limits, the following assets are **intentionally excluded from this public repository**:
+### Offline ML Evaluation & Isolated V2.2 Experiment
 
-| Asset Category | Local Path (Gitignored) | Redistribution & License Status | How Authorized Users Obtain or Reproduce Locally |
-|---|---|---|---|
-| **MediaPipe Face Landmarker (`face_landmarker.task`, ~3.6 MB)** | `models/face_landmarker.task` | Upstream Google MediaPipe pretrained asset (not redistributed inside Git; governed by Google / MediaPipe Apache-2.0 & API terms). | Run `python scripts/download_model.py` (downloads from `storage.googleapis.com/mediapipe-models/` and verifies SHA-256). |
-| **UTA-RLDD Raw Videos & Archives** | `data/raw/uta_rldd/` | Owned and licensed by the UTA-RLDD authors (Ghoddoosian et al., CVPRW 2019) for academic research use only; not redistributed here. | Authorized researchers must request/download UTA-RLDD directly from official sources, review its license, and extract into `data/raw/uta_rldd/`. |
-| **Manifests, Extracted Feature CSVs & Per-Sample Derivatives** | `data/manifests/*`, `data/processed/*`, per-window/per-video prediction & audit CSVs under `outputs/ml/` | Locally generated derivatives from UTA-RLDD videos; not redistributed here. | After placing local UTA-RLDD videos, run `python scripts/build_dataset_manifest.py` and `python scripts/extract_ml_features.py --schema-version 2.1 --target-fps 15`. |
-| **Trained Exploratory ML Models (`.joblib`)** | `models/ml/` | Binary scikit-learn artifacts trained on UTA-RLDD Fold1; excluded due to binary size, dataset origin constraints, and exploratory-only performance. | Reproduce locally via `python scripts/run_phase4_5_v2_1.py` (Schema V2.1) or `python scripts/train_ml_baselines.py` (Schema V1) once UTA-RLDD is present locally. |
-| **Live Sessions, Baselines & Pilot Telemetry** | `outputs/sessions/`, `outputs/calibration/`, `outputs/calibration_pilot/` | Private local webcam monitoring timelines, personal calibration JSONs, and future participant pilot captures. | Generated locally at runtime during dashboard sessions or pilot acquisition; never published. |
+```powershell
+# Re-run isolated Phase 4.2c V2.2 experiment cleanly under outputs/ml/phase4_2_v2_2/
+.\.venv\Scripts\python.exe scripts/run_v2_2_experiment.py
 
-- **UTA-RLDD Fold1 Scope**: Prior exploratory extraction and experiments used **UTA-RLDD Fold1 only** (`12` participants, `36` videos, `702` Schema V2.1 30s windows at `15 FPS` target cadence) — **only a partial subset** of the full UTA-RLDD benchmark, depicting in-car drivers rather than seated laptop/desk meeting participants.
-- **Weak Video-Level Labels**: Window rows inherit a whole-video class label (`0` Alert, `5` Low Vigilant, `10` Drowsy) rather than frame-accurate clinical annotations.
-- **Uncalibrated Generalization Gap**: Phase 4.1.6 variance decomposition showed raw EAR features carry heavy participant/session camera-angle identity bias (`participant eta^2 = 0.7791`, `session eta^2 = 0.9832` in Fold1), and uncalibrated Phase 4.1.5 grouped CV experiments achieved only `0.4167` video accuracy (`0.4182` Macro F1) on Random Forest. **Existing ML results are exploratory and do not establish generalization.**
-- **Proxy Calibration Rejected**: Phase 4.1.2 / 4.1.4 confirmed opening-segment proxy calibration is unreliable on UTA-RLDD (`22/36` segments rejected, mainly because fixed `min_ear = 0.18` penalizes naturally narrow eyes or upward laptop camera angles). Schema V2.1 keeps all 13 baseline-dependent features `NaN` when uncalibrated and disables fixed-threshold fallbacks during ML extraction.
+# Evaluate frozen V1/V2.1 bundle on a specific participant-disjoint split
+.\.venv\Scripts\python.exe scripts/evaluate_ml.py --model-name random_forest --split-json outputs/ml/fold1_cv_split_assignments.json --fold 0
+.\.venv\Scripts\python.exe scripts/compare_classifiers.py --model-name random_forest --split-json outputs/ml/fold1_cv_split_assignments.json --fold 0
+```
 
-## 11. Calibration Pilot Workflow
+---
 
-Built in Phase 4.1.9 under `scripts/calibration_pilot/` to collect authentic neutral-face baseline telemetry before evaluating candidate scale-invariant quality criteria:
-
-- **Isolated Tooling**: Runs separately from `MonitoringService`; logs derived frame measurements (`raw_timestamp_ms`, `analysis_timestamp_ms`, `timestamp_status`, `EAR`, `L/R EAR`, `MAR`, `pitch`/`yaw`/`roll`, validity, gaps, and read-only shadow `NeutralCalibrator` comparisons) under `outputs/calibration_pilot/`.
-- **Participant Protocol**: Experimental `30s` default capture (configurable) instructing participants to sit naturally, blink normally (never forcing eyes wide open or avoiding blinks), maintain quiet neutral head posture, and stop safely at any time.
-- **Staged Governance**:
-  - **Stage A — Technical Pilot (`3–5` independent participants)**: Verify camera reliability, timestamp continuity, serialization, instructions, repeat sessions, and failed-capture recovery.
-  - **Stage B — Main Pilot (`25–30+` independent participants target)**: **Pending Stage A review** (`PENDING_STAGE_A_REVIEW`); must not start automatically before Stage A review.
-- **Exploratory Analysis (`scripts/calibration_pilot/analyze.py`)**: Computes coverage, timestamp anomalies, frame gaps, distributions (`median`, `IQR`, `MAD`, percentiles, `IQR/median`), and 5-second temporal segments while grouping repeat sessions per participant. **Calibration thresholds have not been approved for optimization.**
-
-## 12. Privacy and Data Handling
-
-- **Production Dashboard**: Webcam frames are processed strictly in volatile RAM and never saved to disk or transmitted externally; session exports (`outputs/sessions/`) store numeric timelines and event summaries only.
-- **Calibration Pilot**:
-  - **Raw video recording is OFF by default** (`record_raw_video = False`).
-  - Only anonymous participant/session/recording identifiers (`P001` / `S001` / `R001`) are allowed; direct PII (names, emails, whitespace, student IDs) is blocked by input validators and absent from filenames.
-  - Optional local raw video debugging requires explicit opt-in and informed consent acknowledgment (`consent_confirmed = True`), stays strictly local (`cloud_upload = False`), and provides one-click deletion (`Delete Raw Video`) that preserves derived metrics.
-
-## 13. Research Limitations and Non-Medical Disclaimer
-
-- SLEEPWATCH AI does **not** detect microsleeps or fatigue reliably across unseen users, camera angles, low light, occlusions, or speech without validated personal calibration and multi-domain data.
-- `POSSIBLE_SLEEP` in rule-based monitoring denotes sustained detected eye closure + posture criteria, **not** clinical sleep staging or medical diagnosis.
-- **No threshold tuning, ML retraining, or clinical deployment is approved from current UTA-RLDD Fold1 results.**
-
-## 14. Current Development Status
-
-| Milestone | Status | Key Outcome |
-|---|---|---|
-| Phases 1–3 (Core Vision & Rule Temporal Pipeline) | Complete | `VideoInput`, `FaceLandmarkerWrapper`, `FeatureExtractor`, `TemporalAnalysisPipeline`, authoritative `RuleClassifier` |
-| Phase 4.1–4.6 (ML Audits, Schema V2.1 & Generalization Audit) | Complete (Exploratory) | Eliminated proxy calibration & fixed fallbacks in ML (`V2.1`); quantified uncalibrated cross-subject/session variance bias |
-| Phase 4.1.7–4.1.8 (Protocol Design & Calibration Integrity) | Complete (Held Thresholds) | Fixed rejected-frame anchor shift, timestamp progress semantics, and `max_pose_iqr` diagnostics; thresholds kept frozen |
-| Phase 4.1.9 (Calibration Pilot Acquisition Infrastructure) | Complete — Ready for **Stage A** | Isolated UI/CLI/analyzer + `120` automated tests (`0` failures); **Stage B awaits Stage A review** |
-| Phases 5–6 (Local Web Dashboard & Validation) | Complete | Primary rule-based monitoring UI/history/exports and reliability/benchmark verification |
-
-## 15. License & Third-Party Notices
+## 7. License & Third-Party Notices
 
 - **Original Code & Documentation**: Released under the [MIT License](LICENSE).
 - **Third-Party Packages**: Installed externally via `requirements.txt` (`mediapipe`, `opencv-contrib-python`, `numpy`, `pandas`, `scikit-learn`, `matplotlib`, `pytest`) under their respective open-source licenses; no third-party binaries or wheels are redistributed inside this repository.
